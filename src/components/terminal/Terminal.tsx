@@ -56,7 +56,8 @@ export default function Terminal({ onExit }: { onExit: () => void }) {
         const newHistory = line.trim() ? [...history, line] : history;
         const ctx = context(newHistory);
         const output = execute(line, ctx);
-        setEntries(ctx.cleared ? [] : [...entries, { cwd, line, output }]);
+        const shown = output.length ? output : null;
+        setEntries(ctx.cleared ? (shown ? [{ cwd, line: null, output: shown }] : []) : [...entries, { cwd, line, output: shown }]);
         setCwd(ctx.cwd);
         setHistory(newHistory);
         setCursor(newHistory.length);

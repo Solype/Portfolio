@@ -5,6 +5,7 @@ import { slugs2 as skills } from "@/components/about/CloudTech";
 import { propsSoftSkill } from "@/components/about/SoftSkills";
 import { journey } from "@/components/home/HomePage4";
 import CV from "@/assets/contact/AmbroiseJACQUEMET_CV.pdf";
+import Sphere from "./Sphere";
 
 /** A directory maps names to nodes; a string is a file's text (for cv.pdf, its URL). */
 type Dir = { [name: string]: Node };
@@ -444,11 +445,24 @@ export const commands: Record<string, Command> = {
         },
     },
     skills: {
-        usage: "skills [name]",
+        usage: "skills [--sphere] [name]",
         summary: "Technologies I use, with my level.",
-        details: "Without a name, list every skill. With a name, show what I built with it.\nExample: skills rust",
+        details:
+            "Without a name, list every skill. With a name, show what I built with it.\n" +
+            "--sphere  the skill sphere of the About page, in ASCII: drag to spin it, click a name.\n" +
+            "Examples: skills rust, skills --sphere",
         run: ([name], ctx) => {
             const dir = fs.skills as Dir;
+            if (name === "--sphere")
+                return (
+                    <Sphere
+                        items={Object.values(skills).map((s) => ({
+                            label: s.title,
+                            className: LEVEL_COLOR[s.level] ?? "",
+                            onClick: () => ctx.run(`skills ${slug(s.title)}`),
+                        }))}
+                    />
+                );
             if (name) {
                 const file = sorted(dir).find((f) => key(f) === key(name));
                 return file ? <Markdown text={dir[file] as string} /> : err(`skills: ${name}: no such skill. Type 'skills' for the list.`);
@@ -547,13 +561,15 @@ export const commands: Record<string, Command> = {
     },
 };
 
-/** Run a command line; "&&" chains commands, a leading "/" is accepted ("/clear"). */
-export function execute(line: string, ctx: Context): ReactNode {
-    let failed = false; // like a shell, "&&" stops at the first error
-    return line.split("&&").map((part, i) => {
-        if (failed) return null;
+/**
+ * Run a command line, one output per command. "&&" chains commands, a leading "/" is accepted ("/clear"),
+ * and output printed before a "clear" in the chain is dropped.
+ */
+export function execute(line: string, ctx: Context): ReactNode[] {
+    const outputs: ReactNode[] = [];
+    for (const [i, part] of line.split("&&").entries()) {
         const [raw, ...args] = part.trim().split(/\s+/);
-        if (!raw) return null;
+        if (!raw) continue;
         const cmd = commands[raw.replace(/^\//, "").toLowerCase()];
         let out: ReactNode;
         if (!cmd) out = err(`${raw}: command not found. Type 'help' for the list.`);
@@ -565,10 +581,15 @@ export function execute(line: string, ctx: Context): ReactNode {
                     {cmd.details && <div className="mt-2 whitespace-pre-wrap text-neutral-400">{cmd.details}</div>}
                 </div>
             );
-        else out = cmd.run(args, ctx);
-        failed = isValidElement(out) && out.type === Err;
-        return <div key={i}>{out}</div>;
-    });
+        else {
+            const wasCleared = ctx.cleared;
+            out = cmd.run(args, ctx);
+            if (ctx.cleared && !wasCleared) outputs.length = 0;
+        }
+        if (out != null) outputs.push(<div key={i}>{out}</div>);
+        if (isValidElement(out) && out.type === Err) break; // like a shell, "&&" stops at the first error
+    }
+    return outputs;
 }
 
 const PATH_COMMANDS = new Set(["ls", "cd", "cat", "tree", "open"]);
@@ -598,7 +619,7 @@ export function complete(line: string, cwd: string[]): { full: string; label: st
     }
     const pool =
         cmd === "project" ? Object.values(fs.projects as Dir).flatMap((d) => Object.keys(d as Dir).map((f) => f.replace(/\.md$/, "")))
-        : cmd === "skills" ? Object.keys(fs.skills as Dir).map((f) => f.replace(/\.md$/, ""))
+        : cmd === "skills" ? ["--sphere", ...Object.keys(fs.skills as Dir).map((f) => f.replace(/\.md$/, ""))]
         : cmd === "projects" ? Object.keys(fs.projects as Dir)
         : [];
     return pool.filter((p) => p.startsWith(last.toLowerCase())).map((p) => ({ full: before + p + " ", label: p }));
