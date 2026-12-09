@@ -95,6 +95,36 @@
   from { transform: scale(1, 0.92) skewX(-2deg); }
   to { transform: scale(0.96, 1.06) skewX(2deg); }
 }
+@keyframes caustics {
+  from { transform: translate(0, 0) rotate(0deg); }
+  to { transform: translate(120px, 60px) rotate(20deg); }
+}
+@keyframes ripple {
+  from { transform: scale(0.2); opacity: 0.9; }
+  to { transform: scale(1.6); opacity: 0; }
+}
+@keyframes stream {
+  to { background-position: 0 40px; }
+}
+@keyframes turn-next {
+  0% { transform: rotateY(0deg); opacity: 1; }
+  99% { transform: rotateY(-180deg); opacity: 1; }
+  100% { transform: rotateY(-180deg); opacity: 0; }
+}
+@keyframes turn-prev {
+  0% { transform: rotateY(0deg); opacity: 1; }
+  99% { transform: rotateY(180deg); opacity: 1; }
+  100% { transform: rotateY(180deg); opacity: 0; }
+}
+@keyframes hop {
+  30% { transform: translateY(-14px) rotate(-6deg); }
+  60% { transform: translateY(0) rotate(3deg); }
+}
+@keyframes dust {
+  from { transform: translate(0, 0); opacity: 0; }
+  20%, 80% { opacity: 0.8; }
+  to { transform: translate(-40px, 90px); opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   [class*="animate-[ember"], [class*="animate-[flicker"] { animation: none !important; }
 }
