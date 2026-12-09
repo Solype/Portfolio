@@ -87,6 +87,14 @@
   0%, 100% { filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.5)); }
   50% { filter: drop-shadow(0 0 16px rgba(192, 132, 252, 0.95)); }
 }
+@keyframes walk {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
+}
+@keyframes flame {
+  from { transform: scale(1, 0.92) skewX(-2deg); }
+  to { transform: scale(0.96, 1.06) skewX(2deg); }
+}
 @media (prefers-reduced-motion: reduce) {
   [class*="animate-[ember"], [class*="animate-[flicker"] { animation: none !important; }
 }

@@ -4,7 +4,7 @@ import React, { useRef, useState, useEffect } from "react";
 import { TechnoCard, TechnoCardStepContentProps } from "./Technocard";
 
 
-const slugs = [
+export const slugs = [
     "typescript",
     "javascript",
     "react",

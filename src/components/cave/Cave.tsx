@@ -1,168 +1,199 @@
-import { PointerEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import { ArrowUp, ChevronDown, Flame, Terminal as TerminalIcon, X } from "lucide-react";
-import { projectsList } from "@/page/Projects";
-import { LANGUAGES } from "@/page/About";
-import { slugs2 as skills } from "@/components/about/CloudTech";
-import { propsSoftSkill } from "@/components/about/SoftSkills";
-import { journey } from "@/components/home/HomePage4";
-import { ProjectType } from "@/components/projects/Projects";
-import { CONTACT, plain, tidy } from "@/components/terminal/commands";
-import CV from "@/assets/contact/AmbroiseJACQUEMET_CV.pdf";
+import { ComponentType, useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowUp, Terminal as TerminalIcon } from "lucide-react";
+import { IconCloud } from "@/components/ui/interactive-icon-cloud";
+import { slugs } from "@/components/about/CloudTech";
+import Dialogue from "./Dialogue";
+import { Nav, Page, PropId, skillPage, story } from "./story";
+import { Archway, Campfire, Chest, CrystalBall, Lectern, Raven, Tablet } from "./props";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=IM+Fell+English:ital@0;1&display=swap";
-const title = "font-['Cinzel',serif]";
+const cinzel = "font-['Cinzel',serif]";
 
-/** Rarity follows the scale of the project, read from its date line. */
-function rarity(readTime = ""): [string, string] {
-    if (/personal/i.test(readTime)) return ["Legendary", "#f59e0b"];
-    if (/3rd year|Chung-Ang/.test(readTime)) return ["Epic", "#a855f7"];
-    if (/2nd year/.test(readTime)) return ["Rare", "#3b82f6"];
-    return ["Common", "#a8a29e"];
+// World units are CSS pixels: x right, y down, z towards the viewer. The floor is at y = FLOOR, eyes at y = 0.
+const FLOOR = 260;
+const CEILING = -520;
+const ROOM = { left: -850, right: 850, back: -1450, front: 450 };
+const PERSPECTIVE = 700;
+const WALK_MS = 1600;
+
+type Prop = { id: PropId; label: string; x: number; z: number; face: number; w: number; h: number; Art: ComponentType };
+
+// face: the direction the prop looks at, in degrees (0 = towards the entrance).
+const PROPS: Prop[] = [
+    { id: "hearth", label: "Campfire · About me", x: 0, z: -650, face: 0, w: 240, h: 200, Art: Campfire },
+    { id: "tablet", label: "Carved stone · My journey", x: -560, z: -820, face: 40, w: 200, h: 330, Art: Tablet },
+    { id: "crystals", label: "Crystal ball · Skills", x: 560, z: -840, face: -40, w: 220, h: 300, Art: CrystalBall },
+    { id: "chest", label: "Chest · Projects", x: -260, z: -1220, face: 10, w: 260, h: 200, Art: Chest },
+    { id: "lectern", label: "Scroll · CV", x: 270, z: -1200, face: -10, w: 180, h: 300, Art: Lectern },
+    { id: "raven", label: "Raven · Contact", x: 680, z: -360, face: -70, w: 180, h: 320, Art: Raven },
+    { id: "archway", label: "Passage · Way out", x: -720, z: -330, face: 70, w: 260, h: 340, Art: Archway },
+];
+
+const deg = (rad: number) => (rad * 180) / Math.PI;
+type Pose = { x: number; y: number; z: number; yaw: number; pitch: number };
+
+/** Camera standing at (x, y, z) and looking at a point. */
+function lookAt(x: number, y: number, z: number, tx: number, ty: number, tz: number): Pose {
+    const dx = tx - x, dy = ty - y, dz = tz - z;
+    return { x, y, z, yaw: deg(Math.atan2(dx, -dz)), pitch: -deg(Math.atan2(dy, Math.hypot(dx, dz))) };
 }
 
-/** Each language is a school of magic. */
-const ELEMENT: Record<string, [string, string]> = {
-    Rust: ["Ferric", "#f97316"],
-    "C++": ["Arcane", "#c084fc"],
-    Web: ["Ethereal", "#22d3ee"],
-    C: ["Earthen", "#84cc16"],
-};
+const HOME = lookAt(0, 0, 380, 0, 120, -700);
 
-const CRYSTAL: Record<string, string> = {
-    Advanced: "from-violet-300 via-fuchsia-500 to-violet-900",
-    Intermediate: "from-sky-200 via-sky-500 to-indigo-900",
-    Familiar: "from-teal-200 via-teal-600 to-slate-900",
-};
+/** Where the visitor stops in front of a prop: along its facing direction, at a distance that fits its height. */
+function poseFor(p: Prop): Pose {
+    const d = Math.max(300, p.h * 1.25);
+    const f = (p.face * Math.PI) / 180;
+    return lookAt(p.x + Math.sin(f) * d, 40, p.z + Math.cos(f) * d, p.x, FLOOR - p.h / 2, p.z);
+}
 
 // Faint stone grain, drawn by an SVG noise filter.
-const STONE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E")`;
+const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.18'/%3E%3C/svg%3E")`;
 
-function Section({ id, name, depth, children }: { id: string; name: string; depth: string; children: ReactNode }) {
+/** A flat surface of the room, centred on (x, y, z). */
+function Plane({ x, y, z, w, h, rotate, style, className = "" }: { x: number; y: number; z: number; w: number; h: number; rotate: string; style?: React.CSSProperties; className?: string }) {
     return (
-        <motion.section
-            id={id}
-            className="relative max-w-6xl mx-auto px-6 py-24"
-            initial={{ opacity: 0, y: 40 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.8 }}
-        >
-            <p className="text-center text-amber-700/80 tracking-[0.4em] text-xs uppercase">{depth}</p>
-            <h2 className={`${title} text-center text-3xl md:text-5xl text-amber-200 mt-2 mb-14 [text-shadow:0_0_20px_rgba(251,191,36,0.35)]`}>
-                {name}
-            </h2>
-            {children}
-        </motion.section>
+        <div
+            className={`absolute left-0 top-0 pointer-events-none ${className}`}
+            style={{ width: w, height: h, transformOrigin: "0 0", transform: `translate3d(${x}px, ${y}px, ${z}px) ${rotate} translate(-50%, -50%)`, backgroundImage: GRAIN, ...style }}
+        />
     );
 }
 
-/** Lines of a description; "Label: url" lines become links. */
-function Inscription({ text }: { text: string }) {
+function Room() {
+    const width = ROOM.right - ROOM.left, depth = ROOM.front - ROOM.back, height = FLOOR - CEILING;
+    const midZ = (ROOM.front + ROOM.back) / 2, midY = (FLOOR + CEILING) / 2;
+    const wall = "linear-gradient(180deg, #120d0a 0%, #2a211b 55%, #1a1410 100%)";
     return (
-        <div className="space-y-3">
-            {text.split("\n").map((line, i) => {
-                const link = line.match(/^(.{1,30}): ((?:https?:\/\/|mailto:)\S+)$/);
-                if (link)
-                    return (
-                        <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer"
-                            className={`${title} inline-block mr-3 px-4 py-2 border border-amber-700/60 text-amber-200 hover:bg-amber-900/30 hover:border-amber-400 transition`}>
-                            {link[1]}
-                        </a>
-                    );
-                if (line.startsWith("- ")) return <p key={i} className="pl-4">✦ {line.slice(2)}</p>;
-                return <p key={i}>{line}</p>;
-            })}
-        </div>
+        <>
+            <Plane x={0} y={FLOOR} z={midZ} w={width} h={depth} rotate="rotateX(90deg)"
+                style={{ backgroundColor: "#16110d", backgroundImage: `${GRAIN}, radial-gradient(circle at 50% 38%, rgba(251,146,60,0.35) 0, rgba(120,53,15,0.18) 22%, transparent 55%)` }} />
+            <Plane x={0} y={CEILING} z={midZ} w={width} h={depth} rotate="rotateX(-90deg)" style={{ backgroundColor: "#0a0706" }} />
+            <Plane x={0} y={midY} z={ROOM.back} w={width} h={height} rotate=""
+                style={{ background: `${GRAIN}, radial-gradient(ellipse at 50% 90%, rgba(251,146,60,0.18), transparent 60%), ${wall}`, clipPath: "polygon(0 6%, 8% 0, 16% 9%, 27% 2%, 38% 10%, 50% 3%, 61% 11%, 72% 1%, 84% 8%, 93% 2%, 100% 7%, 100% 100%, 0 100%)" }} />
+            <Plane x={ROOM.left} y={midY} z={midZ} w={depth} h={height} rotate="rotateY(90deg)" style={{ background: `${GRAIN}, ${wall}` }} />
+            <Plane x={ROOM.right} y={midY} z={midZ} w={depth} h={height} rotate="rotateY(-90deg)" style={{ background: `${GRAIN}, ${wall}` }} />
+        </>
     );
 }
 
-function Artifact({ project, category, onOpen }: { project: ProjectType; category: string; onOpen: () => void }) {
-    const { cardProps } = project;
-    const [rank, color] = rarity(cardProps.author.readTime);
-    const [element, elementColor] = ELEMENT[category] ?? ["Unknown", "#a8a29e"];
+function PropView({ prop, active, onWalk }: { prop: Prop; active: boolean; onWalk: () => void }) {
+    const { Art } = prop;
     return (
         <button
-            onClick={onOpen}
-            className="group text-left bg-stone-950/80 border border-stone-800 p-3 transition duration-300 hover:-translate-y-1"
-            style={{ boxShadow: `0 0 0 1px ${color}33, 0 0 24px -8px ${color}` }}
+            onClick={onWalk}
+            aria-label={prop.label}
+            className="group absolute left-0 top-0 outline-none pointer-events-auto"
+            style={{
+                width: prop.w,
+                height: prop.h,
+                transformOrigin: "0 0", // so the translate below anchors the feet, whatever the rotation
+                transform: `translate3d(${prop.x}px, ${FLOOR}px, ${prop.z}px) rotateY(${prop.face}deg) translate(-50%, -100%)`,
+            }}
         >
-            <div className="overflow-hidden aspect-video bg-black">
-                {cardProps.backgroundImage && (
-                    <img src={cardProps.backgroundImage} alt="" loading="lazy"
-                        className="w-full h-full object-cover sepia-[.7] brightness-50 group-hover:sepia-0 group-hover:brightness-90 group-hover:scale-105 transition duration-500" />
-                )}
+            <div className={`w-full h-full transition duration-300 group-hover:[filter:drop-shadow(0_0_18px_rgba(251,191,36,0.8))] group-focus-visible:[filter:drop-shadow(0_0_18px_rgba(251,191,36,0.8))] ${active ? "[filter:drop-shadow(0_0_14px_rgba(251,191,36,0.6))]" : ""}`}>
+                <Art />
             </div>
-            <div className="flex justify-between text-xs mt-3 tracking-widest uppercase">
-                <span style={{ color }}>{rank}</span>
-                <span style={{ color: elementColor }}>{element}</span>
-            </div>
-            <h3 className={`${title} text-xl text-stone-100 mt-1`}>{cardProps.content.title}</h3>
-            <p className="text-stone-400 italic mt-1">{cardProps.content.description}</p>
+            <span className={`${cinzel} absolute left-1/2 -translate-x-1/2 -top-10 whitespace-nowrap px-3 py-1 bg-black/70 border border-amber-700/60 text-amber-200 text-sm opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition`}>
+                {prop.label}
+            </span>
         </button>
     );
 }
 
 export default function Cave({ onClassic, onTerminal }: { onClassic: () => void; onTerminal: () => void }) {
-    const rootRef = useRef<HTMLDivElement>(null);
-    // Touch screens have no pointer to carry the torch: start with every torch lit there.
-    const [lit, setLit] = useState(() => window.matchMedia("(pointer: coarse)").matches);
-    const [depth, setDepth] = useState(0);
-    const [open, setOpen] = useState<{ project: ProjectType; category: string } | null>(null);
-    const [crystal, setCrystal] = useState<string | null>(null);
+    const [target, setTarget] = useState<PropId | null>(null);
+    const [walking, setWalking] = useState(false);
+    const [dialogue, setDialogue] = useState<{ pages: Page[]; key: number } | null>(null);
+    const [scale, setScale] = useState(1);
 
     useEffect(() => {
         if (document.querySelector(`link[href="${FONTS}"]`)) return;
-        const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href: FONTS });
-        document.head.appendChild(link);
+        document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: FONTS }));
     }, []);
 
+    // Shrink the whole scene on small screens.
     useEffect(() => {
-        const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
-        window.addEventListener("keydown", close);
-        return () => window.removeEventListener("keydown", close);
+        const fit = () => setScale(Math.min(1, window.innerWidth / 1100, window.innerHeight / 720));
+        fit();
+        window.addEventListener("resize", fit);
+        return () => window.removeEventListener("resize", fit);
     }, []);
 
-    // The torch follows the pointer through CSS variables, without re-rendering.
-    const moveTorch = (e: PointerEvent) => {
-        rootRef.current?.style.setProperty("--x", `${e.clientX}px`);
-        rootRef.current?.style.setProperty("--y", `${e.clientY}px`);
+    const show = useCallback((pages: Page[]) => setDialogue((d) => ({ pages, key: (d?.key ?? 0) + 1 })), []);
+    const nav: Nav = useMemo(
+        () => ({
+            show,
+            leave: () => {
+                setDialogue(null);
+                setTarget(null);
+                setWalking(true);
+                setTimeout(() => setWalking(false), WALK_MS);
+            },
+            terminal: onTerminal,
+            classic: onClassic,
+        }),
+        [show, onTerminal, onClassic],
+    );
+
+    useEffect(() => show(story("intro", nav)), [show, nav]);
+
+    const walkTo = (id: PropId) => {
+        if (id === target && !walking) return show(story(id, nav));
+        setDialogue(null);
+        setTarget(id);
+        setWalking(true);
+        setTimeout(() => {
+            setWalking(false);
+            show(story(id, nav));
+        }, WALK_MS);
     };
 
-    const skill = crystal ? skills[crystal] : null;
-    const opened = open?.project.projectProps;
+    const prop = PROPS.find((p) => p.id === target);
+    const pose = prop ? poseFor(prop) : HOME;
+    const camera = `translateZ(${PERSPECTIVE}px) rotateX(${pose.pitch}deg) rotateY(${pose.yaw}deg) translate3d(${-pose.x}px, ${-pose.y}px, ${-pose.z}px)`;
+    const gazing = target === "crystals" && !walking && dialogue !== null;
 
     return (
-        <div
-            ref={rootRef}
-            onPointerMove={moveTorch}
-            onScroll={(e) => setDepth(Math.round(e.currentTarget.scrollTop / 12))}
-            className="fixed inset-0 z-50 overflow-y-auto bg-[#0b0908] text-stone-300 font-['IM_Fell_English',serif] text-lg leading-relaxed [--x:50vw] [--y:35vh]"
-            style={{ backgroundImage: `${STONE}, radial-gradient(ellipse at top, #1c1410 0%, #0b0908 60%)` }}
-        >
-            {/* Darkness around the torch, and the torch's warm flickering glow. */}
-            {!lit && (
-                <>
-                    <div className="pointer-events-none fixed inset-0 z-30 bg-[radial-gradient(circle_at_var(--x)_var(--y),transparent_0,rgba(6,4,3,0.45)_240px,rgba(6,4,3,0.8)_560px)]" />
-                    <div className="pointer-events-none fixed inset-0 z-30 animate-[flicker_2.5s_ease-in-out_infinite] bg-[radial-gradient(circle_at_var(--x)_var(--y),rgba(255,160,60,0.16)_0,transparent_260px)]" />
-                </>
-            )}
-            {/* Embers drifting up. */}
-            <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
-                {Array.from({ length: 22 }, (_, i) => (
+        <div className="fixed inset-0 z-50 overflow-hidden bg-black text-stone-200 font-['IM_Fell_English',serif] select-none">
+            {/* The 3D scene: the world moves opposite to the camera. */}
+            <div className="absolute inset-0 pointer-events-none" style={{ perspective: PERSPECTIVE, transform: `scale(${scale})` }}>
+                <div className={`absolute inset-0 ${walking ? "animate-[walk_0.45s_ease-in-out_infinite]" : ""}`} style={{ transformStyle: "preserve-3d" }}>
+                    <div
+                        className="absolute left-1/2 top-1/2"
+                        style={{ transformStyle: "preserve-3d", transform: camera, transition: `transform ${WALK_MS}ms ease-in-out` }}
+                    >
+                        <Room />
+                        {PROPS.map((p) => (
+                            <PropView key={p.id} prop={p} active={p.id === target} onWalk={() => walkTo(p.id)} />
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            {/* Firelight flicker and vignette, over the scene but not catching clicks. */}
+            <div className="pointer-events-none absolute inset-0 animate-[flicker_2.5s_ease-in-out_infinite] bg-[radial-gradient(ellipse_at_50%_70%,rgba(251,146,60,0.12),transparent_60%)]" />
+            <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_200px_rgba(0,0,0,0.95)]" />
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                {Array.from({ length: 16 }, (_, i) => (
                     <span
                         key={i}
                         className="absolute bottom-[-10px] w-1 h-1 rounded-full bg-amber-400 shadow-[0_0_6px_2px_rgba(251,146,60,0.7)] animate-[ember_linear_infinite]"
-                        style={{ left: `${(i * 37) % 100}%`, animationDuration: `${9 + (i % 5) * 3}s`, animationDelay: `${-(i * 1.7)}s` }}
+                        style={{ left: `${35 + ((i * 37) % 30)}%`, animationDuration: `${7 + (i % 5) * 2}s`, animationDelay: `${-(i * 1.3)}s` }}
                     />
                 ))}
             </div>
 
-            {/* Exits and the torch switch. */}
-            <nav className={`${title} fixed top-4 right-4 z-40 flex gap-2 text-sm`}>
-                <button onClick={() => setLit(!lit)} className="flex items-center gap-2 px-3 py-2 bg-black/60 border border-amber-800/60 text-amber-200 hover:border-amber-400">
-                    <Flame className="w-4 h-4" /> {lit ? "Hold one torch" : "Light every torch"}
-                </button>
+            {/* The crystal ball, up close: the same skill cloud as the classic site, inside the glass. */}
+            {gazing && (
+                <div className="absolute left-1/2 top-[4vh] -translate-x-1/2 w-[min(52vh,86vw)] aspect-square rounded-full overflow-hidden border-2 border-violet-300/50 bg-[radial-gradient(circle_at_38%_32%,rgba(245,243,255,0.35),rgba(109,40,217,0.55)_45%,rgba(30,27,75,0.92)_80%)] shadow-[0_0_80px_rgba(167,139,250,0.6),inset_0_0_60px_rgba(30,27,75,0.9)] animate-in fade-in zoom-in-90 duration-700 select-auto">
+                    <div className="w-full h-full flex items-center justify-center p-[8%]">
+                        <IconCloud iconSlugs={slugs} theme="dark" onIconClick={(t) => show(skillPage(t.title, nav))} />
+                    </div>
+                </div>
+            )}
+
+            <nav className={`${cinzel} absolute top-4 right-4 z-50 flex gap-2 text-sm`}>
                 <button onClick={onTerminal} className="flex items-center gap-2 px-3 py-2 bg-black/60 border border-stone-700 hover:border-stone-400">
                     <TerminalIcon className="w-4 h-4" /> Shell
                 </button>
@@ -170,164 +201,8 @@ export default function Cave({ onClassic, onTerminal }: { onClassic: () => void;
                     <ArrowUp className="w-4 h-4" /> Surface
                 </button>
             </nav>
-            <div className={`${title} hidden md:block fixed left-4 bottom-4 z-40 text-amber-700 text-sm tracking-widest`}>
-                Depth · {depth} m
-            </div>
 
-            {/* Entrance */}
-            <header className="relative z-10 h-screen flex flex-col items-center justify-center text-center px-6">
-                <p className="italic text-stone-500 mb-6">You light a torch and step into the dark.</p>
-                <h1 className={`${title} text-5xl md:text-8xl font-bold bg-gradient-to-b from-amber-100 via-amber-300 to-amber-700 bg-clip-text text-transparent [filter:drop-shadow(0_0_25px_rgba(251,191,36,0.35))]`}>
-                    Ambroise Jacquemet
-                </h1>
-                <p className={`${title} mt-6 text-lg md:text-2xl text-stone-400 tracking-[0.3em] uppercase`}>Full Stack Developer · Epitech</p>
-                <a href="#wall" className="mt-20 flex flex-col items-center text-amber-600 hover:text-amber-300">
-                    <span className={`${title} tracking-widest`}>Descend</span>
-                    <ChevronDown className="w-8 h-8 animate-bounce" />
-                </a>
-            </header>
-
-            <div className="relative z-10">
-                <Section id="wall" name="The Carved Wall" depth="I · My journey">
-                    <div className="relative">
-                        <div className="absolute left-4 md:left-1/2 top-0 bottom-0 w-px bg-gradient-to-b from-amber-700/0 via-amber-700/60 to-amber-700/0" />
-                        {journey.map((step, i) => {
-                            const [when, what] = step.title.split(": ");
-                            return (
-                                <div key={step.title} className={`relative pl-12 md:pl-0 mb-12 md:w-1/2 ${i % 2 ? "md:ml-auto md:pl-12" : "md:pr-12"}`}>
-                                    <span className={`absolute top-3 left-[11px] md:left-auto ${i % 2 ? "md:-left-[7px]" : "md:-right-[7px]"} w-3.5 h-3.5 rotate-45 bg-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.9)]`} />
-                                    <div className="bg-stone-900/70 border border-stone-700/70 p-6 shadow-[inset_0_0_30px_rgba(0,0,0,0.8)]">
-                                        <p className={`${title} text-amber-500 text-sm tracking-widest`}>{when}</p>
-                                        <h3 className={`${title} text-xl text-stone-100 mb-3`}>{what}</h3>
-                                        <Inscription text={tidy(plain(step.content))} />
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </Section>
-
-                <Section id="vein" name="The Crystal Vein" depth="II · What I master">
-                    <div className="flex flex-wrap justify-center gap-x-6 gap-y-10">
-                        {Object.entries(skills).map(([name, s]) => (
-                            <button key={name} onClick={() => setCrystal(crystal === name ? null : name)} className="group flex flex-col items-center w-24">
-                                {/* The glow sits on a wrapper: clip-path would cut it off the crystal itself. */}
-                                <span className="animate-[glow_3s_ease-in-out_infinite]" style={{ animationDelay: `${(name.length % 5) * 0.4}s` }}>
-                                    <span
-                                        className={`block w-10 h-16 bg-gradient-to-b ${CRYSTAL[s.level] ?? CRYSTAL.Familiar} [clip-path:polygon(50%_0,100%_30%,80%_100%,20%_100%,0_30%)] transition duration-300 group-hover:scale-110 ${crystal === name ? "scale-125" : ""}`}
-                                    />
-                                </span>
-                                <span className={`${title} text-sm mt-2 ${crystal === name ? "text-amber-200" : "text-stone-300"}`}>{s.title}</span>
-                                <span className="text-xs italic text-stone-500">{s.level}</span>
-                            </button>
-                        ))}
-                    </div>
-                    {skill && (
-                        <div className="max-w-2xl mx-auto mt-12 bg-stone-900/80 border border-violet-800/60 p-6 shadow-[0_0_40px_-10px_rgba(167,139,250,0.6)]">
-                            <h3 className={`${title} text-2xl text-violet-200`}>{skill.title} <span className="text-sm text-stone-400">· {skill.level}</span></h3>
-                            <p className="mt-2">{skill.description}</p>
-                            <ul className="mt-4 space-y-1">
-                                {skill.uses.map((u) => <li key={u}>✦ {u}</li>)}
-                            </ul>
-                        </div>
-                    )}
-                </Section>
-
-                <Section id="reliquary" name="The Reliquary" depth="III · What I built">
-                    <div className="flex justify-center gap-6 mb-10 text-xs tracking-widest uppercase">
-                        {(["Legendary", "Epic", "Rare", "Common"] as const).map((r) => (
-                            <span key={r} style={{ color: rarity(r === "Legendary" ? "personal" : r === "Epic" ? "3rd year" : r === "Rare" ? "2nd year" : "")[1] }}>{r}</span>
-                        ))}
-                    </div>
-                    {projectsList.map((group) => (
-                        <div key={group.nameCategory} className="mb-14">
-                            <h3 className={`${title} text-xl mb-5`} style={{ color: ELEMENT[group.nameCategory]?.[1] }}>
-                                {ELEMENT[group.nameCategory]?.[0]} relics <span className="text-stone-500 text-base">· {group.nameCategory}</span>
-                            </h3>
-                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                                {group.projects.map((p) => (
-                                    <Artifact key={p.cardProps.content.title} project={p} category={group.nameCategory} onOpen={() => setOpen({ project: p, category: group.nameCategory })} />
-                                ))}
-                            </div>
-                        </div>
-                    ))}
-                </Section>
-
-                <Section id="hearth" name="The Hearth" depth="IV · Who I am">
-                    <div className="grid md:grid-cols-3 gap-8">
-                        <div className="bg-stone-900/70 border border-stone-700/70 p-6">
-                            <h3 className={`${title} text-xl text-amber-200 mb-4`}>Tongues</h3>
-                            {LANGUAGES.map((l) => (
-                                <p key={l.name}>{l.name} <span className="italic text-stone-500">— {l.level}</span></p>
-                            ))}
-                        </div>
-                        <div className="bg-stone-900/70 border border-stone-700/70 p-6">
-                            <h3 className={`${title} text-xl text-amber-200 mb-4`}>Virtues</h3>
-                            {propsSoftSkill.map((v) => (
-                                <p key={v.id} title={v.content} className="cursor-help">✦ {v.name}</p>
-                            ))}
-                        </div>
-                        <div className="bg-stone-900/70 border border-stone-700/70 p-6">
-                            <h3 className={`${title} text-xl text-amber-200 mb-4`}>Pastimes</h3>
-                            <p>✦ Accordion</p>
-                            <p>✦ Climbing</p>
-                            <p>✦ Archery</p>
-                        </div>
-                    </div>
-                </Section>
-
-                <Section id="deep" name="The Deep" depth="V · Send a raven">
-                    <div className="flex flex-wrap justify-center gap-4">
-                        {CONTACT.map(([name, url]) => (
-                            <a key={name} href={url} target="_blank" rel="noopener noreferrer"
-                                className={`${title} px-6 py-3 border border-amber-700/60 text-amber-200 hover:bg-amber-900/30 hover:border-amber-400 transition`}>
-                                {name}
-                            </a>
-                        ))}
-                        <a href={CV} target="_blank" rel="noopener noreferrer"
-                            className={`${title} px-6 py-3 border border-rose-800/70 text-rose-200 hover:bg-rose-950/40 hover:border-rose-400 transition`}>
-                            Unroll the scroll (CV)
-                        </a>
-                    </div>
-                    <div className="flex justify-center gap-6 mt-20 text-stone-500">
-                        <button onClick={onClassic} className="hover:text-amber-200">Climb back to the surface</button>
-                        <span>·</span>
-                        <button onClick={onTerminal} className="hover:text-amber-200">Return to the shell</button>
-                    </div>
-                </Section>
-            </div>
-
-            {/* An artifact, opened. */}
-            {open && opened && (
-                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setOpen(null)}>
-                    <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="relative max-w-3xl w-full max-h-[90vh] overflow-y-auto bg-[#14100d] border p-8"
-                        style={{ borderColor: rarity(open.project.cardProps.author.readTime)[1], boxShadow: `0 0 60px -15px ${rarity(open.project.cardProps.author.readTime)[1]}` }}
-                    >
-                        <button onClick={() => setOpen(null)} aria-label="Close" className="absolute top-4 right-4 text-stone-400 hover:text-white">
-                            <X />
-                        </button>
-                        <p className="text-xs tracking-widest uppercase" style={{ color: rarity(open.project.cardProps.author.readTime)[1] }}>
-                            {rarity(open.project.cardProps.author.readTime)[0]} · {ELEMENT[open.category]?.[0]} · {open.project.cardProps.author.readTime}
-                        </p>
-                        <h3 className={`${title} text-3xl text-amber-100 mt-1`}>{opened.title}</h3>
-                        <p className="italic text-stone-400 mb-6">{open.project.cardProps.content.description}</p>
-                        <div className="flex gap-3 overflow-x-auto mb-6">
-                            {opened.images.map((src) => (
-                                <img key={src} src={src} alt="" className="h-40 w-auto border border-stone-700" />
-                            ))}
-                        </div>
-                        <Inscription text={tidy(plain(opened.description))} />
-                        {opened.contributors && opened.contributors.length > 1 && (
-                            <p className="mt-6 text-stone-400">
-                                <span className={`${title} text-amber-200`}>Fellowship: </span>
-                                {opened.contributors.map((c) => c.name ?? c.login).join(", ")}
-                            </p>
-                        )}
-                    </div>
-                </div>
-            )}
+            {dialogue && !walking && <Dialogue key={dialogue.key} pages={dialogue.pages} onLeave={nav.leave} />}
         </div>
     );
 }

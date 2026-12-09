@@ -60,13 +60,14 @@ export const renderCustomIcon = (icon: SimpleIcon, theme: string, onClick?: (tar
 }
 
 export type DynamicCloudProps = {
+  theme?: string, // forces the icon colours, for a dark background without a theme provider
   iconSlugs: string[],
   onIconClick?: (target: HTMLElement) => void
 }
 
 type IconData = Awaited<ReturnType<typeof fetchSimpleIcons>>
 
-export function IconCloud({ iconSlugs, onIconClick }: DynamicCloudProps) {
+export function IconCloud({ iconSlugs, onIconClick, theme: forcedTheme }: DynamicCloudProps) {
   const [data, setData] = useState<IconData | null>(null)
   const { theme } = useTheme()
 
@@ -78,9 +79,9 @@ export function IconCloud({ iconSlugs, onIconClick }: DynamicCloudProps) {
     if (!data) return null
 
     return Object.values(data.simpleIcons).map((icon) =>
-      renderCustomIcon(icon, theme || "light", onIconClick),
+      renderCustomIcon(icon, forcedTheme || theme || "light", onIconClick),
     )
-  }, [data, theme, onIconClick])
+  }, [data, theme, forcedTheme, onIconClick])
 
   return (
     // @ts-expect-error react-icon-cloud children typing is incompatible with React 18 types
