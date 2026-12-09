@@ -99,8 +99,9 @@ export default function Terminal({ onExit }: { onExit: () => void }) {
             if (!input) return runLine("exit"); // like bash: Ctrl D on an empty line logs out
             // otherwise delete the character under the cursor, and keep the cursor where it is
             const el = e.currentTarget;
-            setInput(input.slice(0, caret) + input.slice(caret + 1));
-            requestAnimationFrame(() => el.setSelectionRange(caret, caret));
+            el.setRangeText("", caret, caret + 1, "start"); // edits the field in place, so React leaves the cursor alone
+            setInput(el.value);
+            setCaret(caret);
         }
     }
 
