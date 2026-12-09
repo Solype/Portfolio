@@ -16,7 +16,9 @@ export type Context = {
     history: string[];
     cleared: boolean;
     exit: () => void;
+    cave: () => void; // switch the site to the cave version
     run: (line: string) => void; // run a line as if typed, for clickable names
+    sudo?: boolean; // set while "sudo" runs a command
 };
 
 type Command = {
@@ -31,7 +33,7 @@ type Command = {
 const BLOCKS = new Set(["p", "li", "div", "ul", "h1", "h2", "h3"]);
 
 /** Plain text of the JSX descriptions written for the classic site, links kept as "label: url". */
-function plain(node: ReactNode): string {
+export function plain(node: ReactNode): string {
     if (node == null || typeof node === "boolean") return "";
     if (typeof node === "string" || typeof node === "number") return String(node);
     if (Array.isArray(node)) return node.map(plain).join("");
@@ -43,10 +45,10 @@ function plain(node: ReactNode): string {
     return BLOCKS.has(node.type as string) ? `\n${text}\n` : text;
 }
 
-const tidy = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+export const tidy = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
 
 /** File name part: "Mannheim (V1)" -> "mannheim-v1", "C++" -> "cpp". */
-const slug = (s: string) =>
+export const slug = (s: string) =>
     s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
         .replace(/\+/g, "p").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /** Loose match for typed names: "mannheimv1" == "mannheim-v1.md". */
@@ -61,7 +63,7 @@ function journeyName(title: string) {
     return `${when.match(/\d{4}/)?.[0]}-${month}-${slug(what)}.md`;
 }
 
-const CONTACT = [
+export const CONTACT = [
     ["Email", "mailto:ambroise.jacquemet-ramirez-vega@epitech.eu"],
     ["GitHub", "https://github.com/Solype"],
     ["LinkedIn", "https://www.linkedin.com/in/ambroise-jacquemet-a07610266/"],
@@ -124,15 +126,22 @@ const fs: Dir = {
     ),
 };
 
+// The visitor's home is /home ("~"); only cave.sh sits next to it, and leaving home needs sudo.
+const HOME = ["home"];
+const CAVE_SH = `#!/bin/sh
+# Leave the shell. Light a torch. Go down.
+exec portfolio --mode=cave`;
+const root: Dir = { "cave.sh": CAVE_SH, home: fs };
+
 // ---------- paths ----------
 
 const own = (dir: Dir, name: string) => Object.prototype.hasOwnProperty.call(dir, name);
 const isDir = (node: Node | undefined): node is Dir => typeof node === "object";
 const sorted = (dir: Dir) => Object.keys(dir).sort();
 
-/** Path segments from home; "/" and "~" both mean home, the only tree there is. */
+/** Absolute path segments; "~" is /home. */
 function resolve(cwd: string[], path = ""): string[] {
-    const out = /^[~/]/.test(path) ? [] : [...cwd];
+    const out = path.startsWith("/") ? [] : path.startsWith("~") ? [...HOME] : [...cwd];
     for (const seg of path.replace(/^~/, "").split("/")) {
         if (!seg || seg === ".") continue;
         if (seg === "..") out.pop();
@@ -142,7 +151,7 @@ function resolve(cwd: string[], path = ""): string[] {
 }
 
 function lookup(parts: string[]): Node | undefined {
-    let node: Node = fs;
+    let node: Node = root;
     for (const p of parts) {
         if (!isDir(node) || !own(node, p)) return undefined;
         node = node[p];
@@ -150,7 +159,9 @@ function lookup(parts: string[]): Node | undefined {
     return node;
 }
 
-export const display = (parts: string[]) => "~" + parts.map((p) => "/" + p).join("");
+export const display = (parts: string[]) =>
+    parts[0] === HOME[0] ? "~" + parts.slice(1).map((p) => "/" + p).join("") : "/" + parts.join("/");
+export const HOME_DIR = HOME;
 
 // ---------- rendering ----------
 
@@ -217,6 +228,8 @@ function Name({ path, node, ctx, label }: { path: string[]; node: Node; ctx: Con
         ? ["text-sky-400 font-bold", `cd ${where} && ls`]
         : name.endsWith(".pdf")
           ? ["text-rose-400", `open ${where}`]
+          : name.endsWith(".sh")
+          ? ["text-emerald-300 font-bold", where]
           : ["text-neutral-100", `cat ${where}`];
     return (
         <button onClick={() => ctx.run(line)} title={line} className={`${color} hover:underline text-left`}>
@@ -305,6 +318,8 @@ export function Banner({ ctx }: { ctx: Context }) {
 
 function fileAt(cmd: string, path: string, ctx: Context): { node: Node; parts: string[] } | ReactNode {
     const parts = resolve(ctx.cwd, path);
+    // Leaving home needs sudo; once out (after "sudo cd /"), the visitor can look around.
+    if (!ctx.sudo && parts[0] !== HOME[0] && ctx.cwd[0] === HOME[0]) return err(`${cmd}: ${path}: Permission denied`);
     const node = lookup(parts);
     if (node === undefined) return err(`${cmd}: ${path}: No such file or directory`);
     return { node, parts };
@@ -506,7 +521,7 @@ export const commands: Record<string, Command> = {
                 <div className="grid grid-cols-[auto_1fr] gap-x-6">
                     {Object.values(skills).map((s) => (
                         <div key={s.title} className="contents">
-                            <Name path={["skills", `${slug(s.title)}.md`]} node="" ctx={ctx} label={slug(s.title)} />
+                            <Name path={[...HOME, "skills", `${slug(s.title)}.md`]} node="" ctx={ctx} label={slug(s.title)} />
                             <span className={LEVEL_COLOR[s.level] ?? ""}>{s.level}</span>
                         </div>
                     ))}
@@ -531,7 +546,7 @@ export const commands: Record<string, Command> = {
                                     const file = `${slug(p.cardProps.content.title)}.md`;
                                     return (
                                         <div key={file} className="contents">
-                                            <Name path={["projects", slug(g.nameCategory), file]} node="" ctx={ctx} label={file.replace(/\.md$/, "")} />
+                                            <Name path={[...HOME, "projects", slug(g.nameCategory), file]} node="" ctx={ctx} label={file.replace(/\.md$/, "")} />
                                             <span className="text-neutral-400">{p.cardProps.content.description}</span>
                                         </div>
                                     );
@@ -586,6 +601,23 @@ export const commands: Record<string, Command> = {
             return null;
         },
     },
+    sudo: {
+        usage: "sudo <command>",
+        summary: "Run a command as root.",
+        details: "Example: sudo ls /",
+        run: (args, ctx) => {
+            if (!args.length) return err("usage: sudo <command>");
+            ctx.sudo = true;
+            const out = runOne(args.join(" "), ctx);
+            ctx.sudo = false;
+            return out;
+        },
+    },
+    sh: {
+        usage: "sh <script>",
+        summary: "Run a shell script.",
+        run: ([file], ctx) => (file ? runFile(file, ctx) : err("sh: missing script")),
+    },
     exit: {
         usage: "exit",
         summary: "Go back to the classic site.",
@@ -603,32 +635,45 @@ export const commands: Record<string, Command> = {
 export function execute(line: string, ctx: Context): ReactNode[] {
     const outputs: ReactNode[] = [];
     for (const [i, part] of line.split("&&").entries()) {
-        const [raw, ...args] = part.trim().split(/\s+/);
-        if (!raw) continue;
-        const cmd = commands[raw.replace(/^\//, "").toLowerCase()];
-        let out: ReactNode;
-        if (!cmd) out = err(`${raw}: command not found. Type 'help' for the list.`);
-        else if (args.includes("--help") || args.includes("-h"))
-            out = (
-                <div>
-                    <span className="text-cyan-300">Usage:</span> {cmd.usage}
-                    <div>{cmd.summary}</div>
-                    {cmd.details && <div className="mt-2 whitespace-pre-wrap text-neutral-400">{cmd.details}</div>}
-                </div>
-            );
-        else {
-            const wasCleared = ctx.cleared;
-            const name = raw.replace(/^\//, "").toLowerCase();
-            out = cmd.run(PATH_COMMANDS.has(name) ? args.flatMap((a) => glob(ctx.cwd, a)) : args, ctx);
-            if (ctx.cleared && !wasCleared) outputs.length = 0;
-        }
+        if (!part.trim()) continue;
+        const wasCleared = ctx.cleared;
+        const out = runOne(part, ctx);
+        if (ctx.cleared && !wasCleared) outputs.length = 0;
         if (out != null) outputs.push(<div key={i}>{out}</div>);
         if (isValidElement(out) && out.type === Err) break; // like a shell, "&&" stops at the first error
     }
     return outputs;
 }
 
-const PATH_COMMANDS = new Set(["ls", "cd", "cat", "tree", "open"]);
+/** Run a script file; cave.sh is the only executable one. */
+function runFile(path: string, ctx: Context): ReactNode {
+    const r = fileAt(path, path, ctx);
+    if (!found(r)) return r;
+    if (isDir(r.node)) return err(`${path}: Is a directory`);
+    if (r.node !== CAVE_SH) return err(`${path}: Permission denied`);
+    ctx.cave();
+    return "Lighting a torch...";
+}
+
+/** Run one command (no "&&"); a path to a file runs it as a script. */
+function runOne(part: string, ctx: Context): ReactNode {
+    const [raw, ...args] = part.trim().split(/\s+/);
+    if (raw.includes("/") && lookup(resolve(ctx.cwd, raw)) !== undefined) return runFile(raw, ctx);
+    const name = raw.replace(/^\//, "").toLowerCase();
+    const cmd = commands[name];
+    if (!cmd) return err(`${raw}: command not found. Type 'help' for the list.`);
+    if (args.includes("--help") || args.includes("-h"))
+        return (
+                <div>
+                    <span className="text-cyan-300">Usage:</span> {cmd.usage}
+                    <div>{cmd.summary}</div>
+                    {cmd.details && <div className="mt-2 whitespace-pre-wrap text-neutral-400">{cmd.details}</div>}
+                </div>
+            );
+    return cmd.run(PATH_COMMANDS.has(name) ? args.flatMap((a) => glob(ctx.cwd, a)) : args, ctx);
+}
+
+const PATH_COMMANDS = new Set(["ls", "cd", "cat", "tree", "open", "sh"]);
 
 /** Tab candidates: `full` replaces the line, `label` is what to list when several match. */
 export function complete(line: string, cwd: string[]): { full: string; label: string }[] {

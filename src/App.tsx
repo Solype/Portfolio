@@ -7,6 +7,7 @@ import Contact from './page/Contact';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import Terminal from './components/terminal/Terminal';
+import Cave from './components/cave/Cave';
 
 const SITE_URL = 'https://ambroise-jacquemet.netlify.app';
 
@@ -43,17 +44,19 @@ function AppChild() {
     const location = useLocation();
     usePageMeta(location.pathname);
     // Remembered between visits, so a returning visitor gets the version they picked.
-    const [terminal, setTerminalState] = useState(() => localStorage.getItem('mode') === 'terminal');
-    const setTerminal = (on: boolean) => {
-        localStorage.setItem('mode', on ? 'terminal' : 'classic');
-        setTerminalState(on);
+    // The cave is only reached from the terminal (sudo cd /, then ./cave.sh).
+    const [mode, setModeState] = useState(() => localStorage.getItem('mode') ?? 'classic');
+    const setMode = (next: 'classic' | 'terminal' | 'cave') => {
+        localStorage.setItem('mode', next);
+        setModeState(next);
     };
 
-    if (terminal) return <Terminal onExit={() => setTerminal(false)} />;
+    if (mode === 'terminal') return <Terminal onExit={() => setMode('classic')} onCave={() => setMode('cave')} />;
+    if (mode === 'cave') return <Cave onClassic={() => setMode('classic')} onTerminal={() => setMode('terminal')} />;
 
     return (
         <div>
-            <Navbar onTerminal={() => setTerminal(true)} />
+            <Navbar onTerminal={() => setMode('terminal')} />
             <AnimatePresence mode='wait'>
                 <Routes location={location} key={location.pathname}>
                         <Route path="/" element={<MotionWrapper><Home /></MotionWrapper>} />

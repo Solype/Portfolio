@@ -1,5 +1,5 @@
 import { KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { Banner, complete, Context, display, execute } from "./commands";
+import { Banner, complete, Context, display, execute, HOME_DIR } from "./commands";
 
 type Entry = { cwd: string[]; line: string | null; output: ReactNode };
 
@@ -22,8 +22,8 @@ function commonPrefix(words: string[]): string {
     });
 }
 
-export default function Terminal({ onExit }: { onExit: () => void }) {
-    const [cwd, setCwd] = useState<string[]>([]);
+export default function Terminal({ onExit, onCave }: { onExit: () => void; onCave: () => void }) {
+    const [cwd, setCwd] = useState<string[]>(HOME_DIR);
     const [history, setHistory] = useState<string[]>([]);
     const [cursor, setCursor] = useState(0); // position in history while browsing with Up/Down
     const [input, setInput] = useState("");
@@ -39,9 +39,10 @@ export default function Terminal({ onExit }: { onExit: () => void }) {
         history: hist,
         cleared: false,
         exit: onExit,
+        cave: onCave,
         run: (line) => runRef.current(line),
     });
-    const [entries, setEntries] = useState<Entry[]>(() => [{ cwd: [], line: null, output: <Banner ctx={context([])} /> }]);
+    const [entries, setEntries] = useState<Entry[]>(() => [{ cwd: HOME_DIR, line: null, output: <Banner ctx={context([])} /> }]);
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView();
