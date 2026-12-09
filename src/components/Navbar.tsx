@@ -3,7 +3,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@radix
 import { Button } from "@/components/ui/button";
 import photoFace from "@/assets/profile/photo.webp";
 import frenchFlag from "@/assets/country/flag-france-small.webp";
-import { FaExternalLinkAlt, FaDownload } from "react-icons/fa";
+import { FaExternalLinkAlt, FaDownload, FaTerminal } from "react-icons/fa";
 import { BiMenu } from "react-icons/bi";
 import { useState } from "react";
 import CV from "@/assets/contact/AmbroiseJACQUEMET_CV.pdf";
@@ -42,7 +42,7 @@ function DropdownNavBar() {
 }
 
 
-function Navbar() {
+function Navbar({ onTerminal }: { onTerminal: () => void }) {
     const location = useLocation();
 
     function redirect() {
@@ -67,6 +67,9 @@ function Navbar() {
                         <img src={frenchFlag} width={32} height={20} className="w-8 h-5 rounded-sm object-cover" alt="French Flag" />
                         <Button className="h-full flex justify-center items-center gap-2 hover:bg-accent" onClick={() => window.open(CV, "_blank")}>
                             <p>CV</p><FaDownload className="w-4 h-4"/>
+                        </Button>
+                        <Button className="h-full flex justify-center items-center gap-2 hover:bg-accent" onClick={onTerminal} title="Switch to the terminal version">
+                            <FaTerminal className="w-4 h-4"/><p className="hidden sm:block">Terminal</p>
                         </Button>
                     </div>
 

@@ -29,7 +29,7 @@ interface CarouselProjectProps {
     setModalOpen: React.Dispatch<React.SetStateAction<boolean>>
 }
 
-const projectsList: GroupOfProjects[] = [
+export const projectsList: GroupOfProjects[] = [
     { nameCategory: "Rust", projects: [ KrcProject, AsteroidProject ] },
     { nameCategory: "C++", projects: [ SolypengineProject, RTypeProject, ArcadeProject, RaytracerProject, PlazzaProject, GomokuProject ] },
     { nameCategory: "Web", projects: [ NewMannheimProject, MannheimProject, AreaProject, EpiTrelloProject, SurvivorPoolTek3Project, PortfolioProject ] },

@@ -13,7 +13,7 @@ import { motion } from "framer-motion";
 import SoftSkills from "@/components/about/SoftSkills";
 import LineGradient from "@/components/LineGradient";
 
-const LANGUAGES = [
+export const LANGUAGES = [
     { name: "French", level: "Native", flag: frenchIcon },
     { name: "English", level: "B2/C1", flag: englishIcon },
     { name: "German", level: "A2", flag: germanIcon },

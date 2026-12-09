@@ -28,7 +28,7 @@ const slugs = [
 ]
 
 // Levels re-rated in Nov 2026 from how recently and how much each tech appears in my repositories.
-const slugs2: { [id: string]: TechnoCardStepContentProps; } = {
+export const slugs2: { [id: string]: TechnoCardStepContentProps; } = {
     "Rust": {
         title: "Rust",
         description: "Rust is a fast, memory-safe systems programming language designed to provide high performance without sacrificing safety.",

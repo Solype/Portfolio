@@ -44,8 +44,8 @@ function Gallery({ children }: { children: React.ReactNode }) {
     return <div className="grid grid-cols-2 gap-4 mt-4">{children}</div>;
 }
 
-function HomePage4() {
-    const data: TimelineEntry[] = [
+// Exported so the terminal mode can print the same journey.
+export const journey: TimelineEntry[] = [
         {
             title: "Sep 2026 – today: Work-study at Incom Services",
             content: (
@@ -174,9 +174,10 @@ function HomePage4() {
                 </div>
             ),
         },
-    ];
+];
 
-    return <Timeline data={data} />;
+function HomePage4() {
+    return <Timeline data={journey} />;
 }
 
 export default HomePage4;

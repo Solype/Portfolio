@@ -5,7 +5,8 @@ import About from './page/About';
 import Projects from './page/Projects';
 import Contact from './page/Contact';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import Terminal from './components/terminal/Terminal';
 
 const SITE_URL = 'https://ambroise-jacquemet.netlify.app';
 
@@ -41,10 +42,18 @@ function usePageMeta(pathname: string) {
 function AppChild() {
     const location = useLocation();
     usePageMeta(location.pathname);
+    // Remembered between visits, so a returning visitor gets the version they picked.
+    const [terminal, setTerminalState] = useState(() => localStorage.getItem('mode') === 'terminal');
+    const setTerminal = (on: boolean) => {
+        localStorage.setItem('mode', on ? 'terminal' : 'classic');
+        setTerminalState(on);
+    };
+
+    if (terminal) return <Terminal onExit={() => setTerminal(false)} />;
 
     return (
         <div>
-            <Navbar />
+            <Navbar onTerminal={() => setTerminal(true)} />
             <AnimatePresence mode='wait'>
                 <Routes location={location} key={location.pathname}>
                         <Route path="/" element={<MotionWrapper><Home /></MotionWrapper>} />
