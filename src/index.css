@@ -65,3 +65,8 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Block cursor of the terminal version */
+@keyframes blink {
+  50% { opacity: 0; }
+}

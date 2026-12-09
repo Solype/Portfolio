@@ -1,24 +1,16 @@
-import { KeyboardEvent, useEffect, useRef, useState } from "react";
-import { BANNER, complete, execute } from "./commands";
+import { KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { Banner, complete, Context, display, execute } from "./commands";
 
-type Entry = { line: string | null; output: string };
+type Entry = { cwd: string[]; line: string | null; output: ReactNode };
 
-const PROMPT = "visitor@ambroise:~$";
-
-/** Make URLs and mailto links clickable inside plain output. */
-function Linkified({ text }: { text: string }) {
+function Prompt({ cwd }: { cwd: string[] }) {
     return (
-        <>
-            {text.split(/((?:https?:\/\/|mailto:)\S+)/).map((part, i) =>
-                i % 2 ? (
-                    <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-sky-400 underline">
-                        {part}
-                    </a>
-                ) : (
-                    part
-                ),
-            )}
-        </>
+        <span className="shrink-0 [text-shadow:0_0_8px_rgba(52,211,153,0.35)]">
+            <span className="text-emerald-400 font-semibold">visitor@ambroise</span>
+            <span className="text-neutral-500">:</span>
+            <span className="text-violet-300 font-semibold">{display(cwd)}</span>
+            <span className="text-neutral-400">$&nbsp;</span>
+        </span>
     );
 }
 
@@ -31,45 +23,67 @@ function commonPrefix(words: string[]): string {
 }
 
 export default function Terminal({ onExit }: { onExit: () => void }) {
-    const [entries, setEntries] = useState<Entry[]>([{ line: null, output: BANNER }]);
+    const [cwd, setCwd] = useState<string[]>([]);
     const [history, setHistory] = useState<string[]>([]);
     const [cursor, setCursor] = useState(0); // position in history while browsing with Up/Down
     const [input, setInput] = useState("");
+    const [caret, setCaret] = useState(0);
+    const [focused, setFocused] = useState(true);
     const inputRef = useRef<HTMLInputElement>(null);
     const bottomRef = useRef<HTMLDivElement>(null);
+    // Clickable names in old output call the latest runLine, not the one from their render.
+    const runRef = useRef<(line: string) => void>(() => {});
+
+    const context = (hist: string[]): Context => ({
+        cwd,
+        history: hist,
+        cleared: false,
+        exit: onExit,
+        run: (line) => runRef.current(line),
+    });
+    const [entries, setEntries] = useState<Entry[]>(() => [{ cwd: [], line: null, output: <Banner ctx={context([])} /> }]);
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView();
     }, [entries]);
 
-    function submit() {
-        const newHistory = input.trim() ? [...history, input] : history;
-        let cleared = false;
-        const output = execute(input, {
-            history: newHistory,
-            clear: () => (cleared = true),
-            exit: onExit,
-        });
-        setEntries(cleared ? [] : [...entries, { line: input, output }]);
-        setHistory(newHistory);
-        setCursor(newHistory.length);
-        setInput("");
+    function setLine(value: string) {
+        setInput(value);
+        setCaret(value.length);
     }
 
+    function runLine(line: string) {
+        const newHistory = line.trim() ? [...history, line] : history;
+        const ctx = context(newHistory);
+        const output = execute(line, ctx);
+        setEntries(ctx.cleared ? [] : [...entries, { cwd, line, output }]);
+        setCwd(ctx.cwd);
+        setHistory(newHistory);
+        setCursor(newHistory.length);
+        setLine("");
+        inputRef.current?.focus();
+    }
+    runRef.current = runLine;
+
     function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-        if (e.key === "Enter") return submit();
+        if (e.key === "Enter") return runLine(input);
         if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();
             const next = Math.min(history.length, Math.max(0, cursor + (e.key === "ArrowUp" ? -1 : 1)));
             setCursor(next);
-            setInput(history[next] ?? "");
+            setLine(history[next] ?? "");
         } else if (e.key === "Tab") {
             e.preventDefault();
-            const matches = complete(input);
-            if (matches.length === 1) setInput(matches[0] + " ");
+            const matches = complete(input, cwd);
+            if (matches.length === 1) setLine(matches[0].full);
             else if (matches.length > 1) {
-                setInput(commonPrefix(matches));
-                setEntries([...entries, { line: input, output: matches.map((m) => m.split(" ").pop()).join("  ") }]);
+                setLine(commonPrefix(matches.map((m) => m.full)));
+                const list = (
+                    <div className="flex flex-wrap gap-x-6 text-neutral-300">
+                        {matches.map((m) => <span key={m.label}>{m.label}</span>)}
+                    </div>
+                );
+                setEntries([...entries, { cwd, line: input, output: list }]);
             }
         } else if (e.ctrlKey && e.key === "l") {
             e.preventDefault();
@@ -77,54 +91,73 @@ export default function Terminal({ onExit }: { onExit: () => void }) {
         } else if (e.ctrlKey && e.key === "c") {
             if (window.getSelection()?.toString()) return; // let the visitor copy text
             e.preventDefault();
-            setEntries([...entries, { line: input + "^C", output: "" }]);
-            setInput("");
+            setEntries([...entries, { cwd, line: input + "^C", output: null }]);
+            setLine("");
         }
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex flex-col bg-[#0c0c0c] font-mono text-sm md:text-base text-neutral-200">
-            <div className="flex items-center gap-2 px-4 h-9 bg-neutral-800 shrink-0">
-                <button onClick={onExit} aria-label="Close terminal, back to the classic site" className="w-3 h-3 rounded-full bg-red-500" />
-                <span className="w-3 h-3 rounded-full bg-yellow-500" />
-                <span className="w-3 h-3 rounded-full bg-green-500" />
-                <span className="flex-1 text-center text-neutral-400 text-xs">{PROMPT}</span>
-                <button onClick={onExit} className="text-xs text-neutral-400 hover:text-white">
+        <div className="fixed inset-0 z-50 flex flex-col bg-[radial-gradient(ellipse_at_top,#151a2e_0%,#07080d_70%)] font-mono text-[15px] md:text-[17px] leading-relaxed text-neutral-200">
+            <div className="flex items-center gap-2 px-4 h-10 bg-neutral-900/90 border-b border-white/5 shrink-0">
+                <button onClick={onExit} aria-label="Close the terminal, back to the classic site" className="w-3.5 h-3.5 rounded-full bg-red-500 hover:brightness-125" />
+                <span className="w-3.5 h-3.5 rounded-full bg-yellow-500" />
+                <span className="w-3.5 h-3.5 rounded-full bg-green-500" />
+                <span className="flex-1 text-center text-neutral-400 text-sm truncate">visitor@ambroise: {display(cwd)}</span>
+                <button onClick={onExit} className="text-sm text-neutral-400 hover:text-white">
                     classic site
                 </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4" onClick={() => window.getSelection()?.toString() || inputRef.current?.focus()}>
+            <div
+                className="relative flex-1 overflow-y-auto p-4 md:p-6"
+                onClick={() => window.getSelection()?.toString() || inputRef.current?.focus()}
+            >
                 {entries.map((entry, i) => (
-                    <div key={i} className="mb-1">
+                    <div key={i} className="mb-2 animate-in fade-in slide-in-from-bottom-1 duration-300">
                         {entry.line !== null && (
                             <div className="whitespace-pre-wrap break-words">
-                                <span className="text-green-400">{PROMPT}</span> {entry.line}
+                                <Prompt cwd={entry.cwd} />
+                                {entry.line}
                             </div>
                         )}
-                        {entry.output && (
-                            <div className="whitespace-pre-wrap break-words">
-                                <Linkified text={entry.output} />
-                            </div>
-                        )}
+                        {entry.output && <div className="break-words">{entry.output}</div>}
                     </div>
                 ))}
                 <div className="flex">
-                    <label htmlFor="terminal-input" className="text-green-400 shrink-0">{PROMPT}&nbsp;</label>
-                    <input
-                        id="terminal-input"
-                        ref={inputRef}
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        onKeyDown={onKeyDown}
-                        autoFocus
-                        autoComplete="off"
-                        autoCapitalize="off"
-                        spellCheck={false}
-                        className="flex-1 min-w-0 bg-transparent outline-none caret-green-400"
-                    />
+                    <Prompt cwd={cwd} />
+                    <label className="relative flex-1 min-w-0">
+                        {/* The real input is invisible; this mirror draws the text with a block cursor. */}
+                        <span aria-hidden className="whitespace-pre-wrap break-all">
+                            {input.slice(0, caret)}
+                            <span className={focused ? "bg-emerald-400 text-black animate-[blink_1.1s_step-end_infinite]" : "outline outline-1 outline-emerald-400"}>
+                                {input[caret] ?? " "}
+                            </span>
+                            {input.slice(caret + 1)}
+                        </span>
+                        <input
+                            ref={inputRef}
+                            aria-label="Terminal command"
+                            value={input}
+                            onChange={(e) => {
+                                setInput(e.target.value);
+                                setCaret(e.target.selectionStart ?? e.target.value.length);
+                            }}
+                            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? input.length)}
+                            onKeyDown={onKeyDown}
+                            onFocus={() => setFocused(true)}
+                            onBlur={() => setFocused(false)}
+                            autoFocus
+                            autoComplete="off"
+                            autoCapitalize="off"
+                            spellCheck={false}
+                            className="absolute inset-0 w-full bg-transparent text-transparent caret-transparent outline-none"
+                        />
+                    </label>
                 </div>
-                <div ref={bottomRef} />
+                <div ref={bottomRef} className="h-4" />
             </div>
+            {/* CRT effect: faint scanlines and a vignette, above the text but not catching clicks. */}
+            <div className="pointer-events-none fixed inset-0 top-10 bg-[repeating-linear-gradient(0deg,rgba(255,255,255,0.025)_0px,rgba(255,255,255,0.025)_1px,transparent_1px,transparent_3px)]" />
+            <div className="pointer-events-none fixed inset-0 top-10 shadow-[inset_0_0_120px_rgba(0,0,0,0.6)]" />
         </div>
     );
 }

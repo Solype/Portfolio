@@ -36,14 +36,15 @@ const SoftSkill: React.FC<SoftSkillProps> = ({ id, name, content }) => {
     );
 };
 
-const SoftSkills: React.FC = () => {
-
-    const propsSoftSkill : SoftSkillProps[] = [
+export const propsSoftSkill : SoftSkillProps[] = [
         { id : 1, name : "Autonomous", content : "Epitech taught me to be autonomous. The project-based learning and intense coding environment helped me to learn how to work autonomously." },
         { id : 2, name : "Curiosity", content : "I have always been fascinated by technology. Especially how previous engineers shaped today's technology. I am always eager to learn new things and improve my skills." },
         { id : 3, name : "Problem Solving", content : "Thanks to my education, I am able to persevere when a problem occurs. Sometimes with a lot of patience, I can solve problems." },
         { id : 4, name : "Teamwork", content : "I am able to work in a team and be a good team player. With Epitech I had the experience to work in a team." },
-    ]
+]
+
+const SoftSkills: React.FC = () => {
+
     const isAboveLarge = useMediaQuery("(min-width: 1060px)");
 
     return (
