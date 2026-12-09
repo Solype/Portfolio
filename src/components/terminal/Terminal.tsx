@@ -86,14 +86,21 @@ export default function Terminal({ onExit }: { onExit: () => void }) {
                 );
                 setEntries([...entries, { cwd, line: input, output: list }]);
             }
-        } else if (e.ctrlKey && e.key === "l") {
+        } else if (e.ctrlKey && e.key.toLowerCase() === "l") {
             e.preventDefault();
             setEntries([]);
-        } else if (e.ctrlKey && e.key === "c") {
+        } else if (e.ctrlKey && e.key.toLowerCase() === "c") {
             if (window.getSelection()?.toString()) return; // let the visitor copy text
             e.preventDefault();
             setEntries([...entries, { cwd, line: input + "^C", output: null }]);
             setLine("");
+        } else if (e.ctrlKey && e.key.toLowerCase() === "d") {
+            e.preventDefault(); // also stops the browser's "bookmark this page"
+            if (!input) return runLine("exit"); // like bash: Ctrl D on an empty line logs out
+            // otherwise delete the character under the cursor, and keep the cursor where it is
+            const el = e.currentTarget;
+            setInput(input.slice(0, caret) + input.slice(caret + 1));
+            requestAnimationFrame(() => el.setSelectionRange(caret, caret));
         }
     }
 

@@ -316,6 +316,41 @@ function project(name: string) {
         for (const [file, text] of Object.entries(dir as Dir)) if (key(file) === key(name)) return text as string;
 }
 
+function listOne(path: string, ctx: Context): ReactNode {
+    const r = fileAt("ls", path, ctx);
+    if (!found(r)) return r;
+    if (!isDir(r.node)) return <Name path={r.parts} node={r.node} ctx={ctx} />;
+    const dir = r.node;
+    return (
+        <div className="flex flex-wrap gap-x-8 gap-y-1">
+            {sorted(dir).map((n) => (
+                <Name key={n} path={[...r.parts, n]} node={dir[n]} ctx={ctx} />
+            ))}
+        </div>
+    );
+}
+
+/** Shell wildcards: "projects/*\/k*.md" -> matching paths, sorted; kept as typed when nothing matches, like bash. */
+function glob(cwd: string[], pattern: string): string[] {
+    if (!/[*?]/.test(pattern)) return [pattern];
+    const root = pattern.match(/^(~\/?|\/)/)?.[0] ?? "";
+    let paths = [root];
+    for (const seg of pattern.slice(root.length).split("/").filter(Boolean)) {
+        const join = (base: string, name: string) => (!base || base.endsWith("/") ? base + name : `${base}/${name}`);
+        if (!/[*?]/.test(seg)) {
+            paths = paths.map((base) => join(base, seg));
+            continue;
+        }
+        const re = new RegExp("^" + seg.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$");
+        paths = paths.flatMap((base) => {
+            const dir = lookup(resolve(cwd, base));
+            return isDir(dir) ? sorted(dir).filter((n) => re.test(n)).map((n) => join(base, n)) : [];
+        });
+    }
+    const hits = paths.filter((p) => lookup(resolve(cwd, p)) !== undefined);
+    return hits.length ? hits : [pattern];
+}
+
 export const commands: Record<string, Command> = {
     help: {
         usage: "help",
@@ -330,36 +365,34 @@ export const commands: Record<string, Command> = {
                 ))}
                 <div className="mt-2 text-neutral-400">
                     Add <span className="text-cyan-300">--help</span> or <span className="text-cyan-300">-h</span> to any command
-                    for its usage. Chain commands with <span className="text-cyan-300">&&</span>.
+                    for its usage. Chain commands with <span className="text-cyan-300">&&</span>, use{" "}
+                    <span className="text-cyan-300">*</span> and <span className="text-cyan-300">?</span> in paths.
                     <br />
-                    Keys: Up/Down history, Tab completion, Ctrl L clear, Ctrl C cancel.
+                    Keys: Up/Down history, Tab completion, Ctrl L clear, Ctrl C cancel, Ctrl D exit.
                 </div>
             </div>
         ),
     },
     ls: {
-        usage: "ls [path]",
+        usage: "ls [path]...",
         summary: "List a directory.",
-        details: "Directories are blue, the CV is red. Click a name to open it.\nExample: ls projects/rust",
-        run: ([path = ""], ctx) => {
-            const r = fileAt("ls", path, ctx);
-            if (!found(r)) return r;
-            if (!isDir(r.node)) return <Name path={r.parts} node={r.node} ctx={ctx} />;
-            const dir = r.node;
-            return (
-                <div className="flex flex-wrap gap-x-8 gap-y-1">
-                    {sorted(dir).map((n) => (
-                        <Name key={n} path={[...r.parts, n]} node={dir[n]} ctx={ctx} />
-                    ))}
+        details: "Directories are blue, the CV is red. Click a name to open it.\nExamples: ls projects/rust, ls projects/*",
+        run: (paths, ctx) => {
+            if (paths.length < 2) return listOne(paths[0] ?? "", ctx);
+            return paths.map((path) => (
+                <div key={path} className="mb-2">
+                    <div className="text-neutral-400">{path}:</div>
+                    {listOne(path, ctx)}
                 </div>
-            );
+            ));
         },
     },
     cd: {
         usage: "cd [path]",
         summary: "Change directory.",
         details: "Without a path, go home (~). '..' goes up.\nExample: cd projects/cpp",
-        run: ([path = "~"], ctx) => {
+        run: ([path = "~", ...rest], ctx) => {
+            if (rest.length) return err("cd: too many arguments");
             const r = fileAt("cd", path, ctx);
             if (!found(r)) return r;
             if (!isDir(r.node)) return err(`cd: not a directory: ${path}`);
@@ -375,7 +408,7 @@ export const commands: Record<string, Command> = {
     cat: {
         usage: "cat <file>...",
         summary: "Print a file.",
-        details: "Example: cat about.md",
+        details: "Examples: cat about.md, cat *.md, cat skills/r*",
         run: (args, ctx) => {
             if (!args.length) return err("cat: missing file operand");
             return args.map((path) => {
@@ -393,27 +426,29 @@ export const commands: Record<string, Command> = {
         },
     },
     tree: {
-        usage: "tree [path]",
+        usage: "tree [path]...",
         summary: "Show the whole tree below a directory.",
-        details: "Example: tree projects",
-        run: ([path = ""], ctx) => {
-            const r = fileAt("tree", path, ctx);
-            if (!found(r)) return r;
-            if (!isDir(r.node)) return err(`tree: ${path}: not a directory`);
-            return (
-                <div>
-                    <Name path={r.parts} node={r.node} ctx={ctx} label={display(r.parts)} />
-                    <Tree path={r.parts} dir={r.node} ctx={ctx} />
-                </div>
-            );
-        },
+        details: "Examples: tree projects, tree projects/c*",
+        run: (paths, ctx) =>
+            (paths.length ? paths : [""]).map((path) => {
+                const r = fileAt("tree", path, ctx);
+                if (!found(r)) return <div key={path}>{r}</div>;
+                if (!isDir(r.node)) return <div key={path}>{err(`tree: ${path}: not a directory`)}</div>;
+                return (
+                    <div key={path} className="mb-2">
+                        <Name path={r.parts} node={r.node} ctx={ctx} label={display(r.parts)} />
+                        <Tree path={r.parts} dir={r.node} ctx={ctx} />
+                    </div>
+                );
+            }),
     },
     open: {
         usage: "open <file|url>",
         summary: "Open the CV or a link in a new tab.",
         details: "Example: open cv.pdf",
-        run: ([target], ctx) => {
+        run: ([target, ...rest], ctx) => {
             if (!target) return err("open: missing operand");
+            if (rest.length) return err("open: one file at a time");
             if (/^https?:\/\//.test(target)) {
                 window.open(target, "_blank", "noopener");
                 return `Opening ${target}...`;
@@ -583,7 +618,8 @@ export function execute(line: string, ctx: Context): ReactNode[] {
             );
         else {
             const wasCleared = ctx.cleared;
-            out = cmd.run(args, ctx);
+            const name = raw.replace(/^\//, "").toLowerCase();
+            out = cmd.run(PATH_COMMANDS.has(name) ? args.flatMap((a) => glob(ctx.cwd, a)) : args, ctx);
             if (ctx.cleared && !wasCleared) outputs.length = 0;
         }
         if (out != null) outputs.push(<div key={i}>{out}</div>);
