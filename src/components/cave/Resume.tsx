@@ -1,37 +1,11 @@
 import { useEffect, useRef } from "react";
 import CV from "@/assets/contact/AmbroiseJACQUEMET_CV.pdf";
 import CV_IMAGE from "@/assets/contact/cv.webp";
-import { cinzel, gothic } from "./props";
+import { cinzel, gothic } from "./style";
 import { NARRATION } from "./story";
-import { grain, INK } from "./texture";
+import { grain } from "./texture";
 
-/** The rolled CV, sealed with red wax. */
-function RolledCv({ className = "" }: { className?: string }) {
-    return (
-        <svg viewBox="0 0 120 220" className={`overflow-visible ${className}`} stroke={INK} strokeWidth="6" strokeLinejoin="round" aria-hidden>
-            <path d="M22 18 L98 18 L98 220 L22 220 Z" fill="#d3bd8b" />
-            <path d="M70 18 L98 18 L98 220 L70 220 Z" fill="#9c8656" stroke="none" />
-            <path d="M34 22 L44 22 L44 220 L34 220 Z" fill="#efdcaa" stroke="none" />
-            <path d="M22 18 L22 220 M98 18 L98 220" />
-            <ellipse cx="60" cy="18" rx="38" ry="12" fill="#b9a26e" />
-            <path d="M60 18 m-20 0 a20 6 0 1 0 40 0 a14 4 0 1 0 -28 0" fill="none" strokeWidth="3" />
-            <path d="M18 92 L102 92 L102 112 L18 112 Z" fill="#7c150e" strokeWidth="5" />
-            <path d="M60 78 C72 74 84 86 82 98 C88 110 76 124 64 122 C52 130 38 118 40 106 C32 94 46 78 60 78 Z" fill="#a51d14" strokeWidth="5" />
-            <path d="M51 110 L60 90 L69 110 M55 103 L65 103" fill="none" stroke="#4d0a06" strokeWidth="5" />
-        </svg>
-    );
-}
-
-/** The CV, held by the visitor from the start, at the bottom of the screen. */
-export function CarriedCv({ onOpen }: { onOpen: () => void }) {
-    return (
-        <button onClick={onOpen} aria-label="Unroll the CV you are carrying" className="group absolute z-30 right-[4vw] bottom-0 w-[104px] h-[150px] outline-none">
-            <RolledCv className="absolute left-0 top-0 w-full rotate-[14deg] transition-transform duration-300 group-hover:-translate-y-6 group-hover:rotate-[8deg] group-focus-visible:-translate-y-6 drop-shadow-[0_0_14px_#000]" />
-            <span className={`${cinzel} absolute bottom-3 inset-x-[-20px] text-center text-[12px] leading-tight text-[#f0d9a2] [text-shadow:0_0_4px_#000,0_0_4px_#000,0_0_6px_#000]`}>The CV you carry</span>
-        </button>
-    );
-}
-
+/** The CV, unrolled over the scene. */
 export function UnrolledCv({ onClose }: { onClose: () => void }) {
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => {

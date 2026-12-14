@@ -5,9 +5,11 @@ import About from './page/About';
 import Projects from './page/Projects';
 import Contact from './page/Contact';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import Terminal from './components/terminal/Terminal';
-import Cave from './components/cave/Cave';
+
+// Brings Three.js with it, so it is only loaded by the visitors who find it.
+const Cave = lazy(() => import('./components/cave/Cave'));
 
 const SITE_URL = 'https://ambroise-jacquemet.netlify.app';
 
@@ -52,7 +54,11 @@ function AppChild() {
     };
 
     if (mode === 'terminal') return <Terminal onExit={() => setMode('classic')} onCave={() => setMode('cave')} />;
-    if (mode === 'cave') return <Cave onClassic={() => setMode('classic')} onTerminal={() => setMode('terminal')} />;
+    if (mode === 'cave') return (
+        <Suspense fallback={<div className="fixed inset-0 bg-[#060403]" />}>
+            <Cave onClassic={() => setMode('classic')} onTerminal={() => setMode('terminal')} />
+        </Suspense>
+    );
 
     return (
         <div>

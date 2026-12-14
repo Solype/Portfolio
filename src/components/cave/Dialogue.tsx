@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { cinzel } from "./props";
+import { cinzel } from "./style";
 import { Page } from "./story";
 
 const instant = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

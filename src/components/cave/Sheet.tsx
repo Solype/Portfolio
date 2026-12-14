@@ -1,14 +1,13 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { slugs2 as skills } from "@/components/about/CloudTech";
 import { CONTACT } from "@/components/terminal/commands";
-import { LEATHER } from "./Bookcase";
-import { cinzel, gothic, Ornament } from "./props";
+import { cinzel, gothic, LEATHER, Ornament } from "./style";
 import { ABOUT, JOURNEY, PROJECTS } from "./story";
 import { grain } from "./texture";
 
 /*
- * On a phone, what is written on the props is too small to read. The camera still walks to the prop,
- * but its content comes up on a sheet that scrolls, at a normal text size, with finger-sized targets.
+ * Everything the objects say, as plain HTML. The objects carry their own words, so this is only seen for the
+ * raven (contact) and where WebGL is missing; screen readers get it for all of them (see Words in Cave.tsx).
  */
 
 const title = `${gothic} text-[30px] leading-none`;
@@ -50,8 +49,7 @@ function Journey() {
     );
 }
 
-function Skills() {
-    const [open, setOpen] = useState<string | null>(null);
+function Skills({ open, onOpen }: { open: string | null; onOpen: (title: string | null) => void }) {
     const list = Object.values(skills);
     const levels = [...new Set(list.map((s) => s.level))].sort((a, b) => RANK.indexOf(a) - RANK.indexOf(b));
     return (
@@ -63,7 +61,7 @@ function Skills() {
                         .filter((s) => s.level === level)
                         .map((s) => (
                             <div key={s.title} className={`border-b ${rule}`}>
-                                <button onClick={() => setOpen(open === s.title ? null : s.title)} aria-expanded={open === s.title} className={`${cinzel} w-full min-h-11 text-left font-bold ${open === s.title ? "text-[#7c150e]" : ""}`}>
+                                <button onClick={() => onOpen(open === s.title ? null : s.title)} aria-expanded={open === s.title} className={`${cinzel} w-full min-h-11 text-left font-bold ${open === s.title ? "text-[#7c150e]" : ""}`}>
                                     {s.title}
                                 </button>
                                 {open === s.title && (
@@ -85,12 +83,7 @@ function Skills() {
 }
 const RANK = ["Expert", "Advanced", "Intermediate", "Familiar", "Beginner"];
 
-function Projects({ toTop }: { toTop: () => void }) {
-    const [index, setIndex] = useState<number | null>(null);
-    const go = (i: number | null) => {
-        setIndex(i);
-        toTop();
-    };
+function Projects({ index, onOpen: go }: { index: number | null; onOpen: (index: number | null) => void }) {
     if (index === null) {
         return (
             <>
@@ -159,39 +152,74 @@ function Contact() {
     );
 }
 
-export const SHEETS: Record<string, { heading: string; body: (toTop: () => void) => ReactNode }> = {
-    fountain: { heading: "The Still Water", body: () => <About /> },
-    parchment: { heading: "The Path", body: () => <Journey /> },
-    ball: { heading: "The Seeing Glass", body: () => <Skills /> },
-    bookcase: { heading: "The Collected Works", body: (toTop) => <Projects toTop={toTop} /> },
-    raven: { heading: "Send Word to Ambroise", body: () => <Contact /> },
+const HEADINGS: Record<string, string> = {
+    triptych: "The Likeness",
+    parchment: "The Path",
+    ball: "The Seeing Glass",
+    bookcase: "The Collected Works",
+    raven: "Send Word to Ambroise",
 };
 
-export default function Sheet({ id, line, landscape, onClose }: { id: string; line: string; landscape: boolean; onClose: () => void }) {
+type WordsProps = {
+    id: string;
+    project: number | null;
+    onProject: (index: number | null) => void;
+    skill: string | null;
+    onSkill: (title: string | null) => void;
+};
+
+export function Words({ id, project, onProject, skill, onSkill }: WordsProps) {
+    return (
+        <>
+            {id === "triptych" && <About />}
+            {id === "parchment" && <Journey />}
+            {id === "ball" && <Skills open={skill} onOpen={onSkill} />}
+            {id === "bookcase" && <Projects index={project} onOpen={onProject} />}
+            {id === "raven" && <Contact />}
+        </>
+    );
+}
+
+type SheetProps = WordsProps & {
+    line: string;
+    side: boolean; // on the right of the object rather than under it
+    onClose: () => void;
+};
+
+export default function Sheet({ line, side, onClose, ...words }: SheetProps) {
+    const { id, project } = words;
     const scroller = useRef<HTMLDivElement>(null);
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => close.current?.focus({ preventScroll: true }), []);
-    const { heading, body } = SHEETS[id];
+    useEffect(() => {
+        scroller.current?.scrollTo(0, 0); // in braces: recent browsers return a promise, which React would take for a cleanup
+    }, [project]);
+    const heading = HEADINGS[id];
     return (
         <section
             role="dialog"
             aria-label={heading}
-            className={`cave-frame absolute z-40 flex flex-col animate-in fade-in duration-500 ${landscape ? "right-2 inset-y-2 w-[56%] slide-in-from-right-10" : "inset-x-2 bottom-2 h-[60%] slide-in-from-bottom-10"}`}
+            className={`cave-frame absolute z-40 flex flex-col animate-in fade-in duration-500 ${side ? "right-2 inset-y-2 md:right-6 md:inset-y-6 slide-in-from-right-10" : "inset-x-2 bottom-2 h-[60%] slide-in-from-bottom-10"}`}
+            style={side ? { width: "var(--sheet)" } : undefined}
         >
             <header className="flex items-center justify-between gap-2 pl-4 pr-2 py-2 shrink-0">
                 <h2 className={`${gothic} text-[27px] leading-none text-[#e0b25c]`}>{heading}</h2>
-                <button ref={close} onClick={onClose} aria-label="Step back" className="shrink-0 w-11 h-11 text-2xl leading-none text-[#e6d9bf] border border-[#6b5432] bg-[#3d0908] active:bg-[#7c150e] outline-none focus-visible:border-[#e0b25c]">
+                <button ref={close} onClick={onClose} aria-label="Step back" className="shrink-0 w-11 h-11 text-2xl leading-none text-[#e6d9bf] border border-[#6b5432] bg-[#3d0908] hover:bg-[#7c150e] outline-none focus-visible:border-[#e0b25c]">
                     ×
                 </button>
             </header>
             <div
                 ref={scroller}
-                className="flex-1 min-h-0 mx-2 mb-2 overflow-y-auto overscroll-contain touch-pan-y select-text px-4 py-4 text-[17px] leading-snug text-[#23170c] [scrollbar-width:thin] [scrollbar-color:#6b5432_transparent]"
+                className="flex-1 min-h-0 mx-2 mb-2 overflow-y-auto overscroll-contain touch-pan-y select-text px-4 md:px-8 py-4 md:py-6 text-[17px] md:text-[18.5px] leading-snug text-[#23170c] [scrollbar-width:thin] [scrollbar-color:#6b5432_transparent]"
                 style={{ background: `url(${grain(5)}) 0 0 / 256px, #d8c49a`, backgroundBlendMode: "multiply", boxShadow: "inset 0 0 0 3px #060403, inset 0 0 36px rgba(60,35,15,0.6)" }}
             >
-                <p className="italic text-center opacity-80">{line}</p>
-                <Ornament className="w-36 mx-auto mt-2 mb-4" />
-                {body(() => scroller.current?.scrollTo(0, 0))}
+                {project === null && (
+                    <>
+                        <p className="italic text-center opacity-80">{line}</p>
+                        <Ornament className="w-36 mx-auto mt-2 mb-4" />
+                    </>
+                )}
+                <Words {...words} />
             </div>
         </section>
     );

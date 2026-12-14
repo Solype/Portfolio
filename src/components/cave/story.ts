@@ -15,7 +15,7 @@ export const JOURNEY = journey.map((step) => {
     return { when, what, lines: bullets(tidy(plain(step.content))) };
 });
 
-/** What the fountain's water shows, one section at a time. */
+/** Who he is, as painted on the triptych. */
 export const ABOUT: { heading: string; text: string }[] = [
     { heading: "Ambroise Jacquemet", text: "Full stack developer, computer science student at Epitech.\nReady to code the world again." },
     { heading: "Tongues", text: LANGUAGES.map((l) => `${l.name} · ${l.level}`).join("\n") },
@@ -48,13 +48,13 @@ export const PROJECTS = projectsList.flatMap((group) =>
 /** What the narrator says on entering, at each place, and about the torch. */
 export const NARRATION: Record<string, string> = {
     home: "You came down by your own will. Few do, and fewer still bring a light.",
-    fountain: "Still water keeps an honest likeness. Lean in, and see who dug this place.",
+    triptych: "They paint saints, usually. This one wrote software.",
     parchment: "He wrote his road down as he went. Tidiness was never the point.",
-    ball: "So many tongues, all spoken to machines. The glass forgets none of them.",
-    bookcase: "One book for every work. Each page cost a night, and some nights cost more.",
+    ball: "So many tongues, all spoken to machines. Touch one, and the glass will answer.",
+    bookcase: "One book for every work. Take one down: each page cost a night.",
     cv: "You have carried this since the entrance. Did you never wonder what it was?",
     raven: "The bird knows the way to him. Give it words worth the flight.",
-    hole: "Daylight. How pale it looks, from down here.",
+    hole: "Somewhere past the bend, daylight. How pale it looks, from down here.",
     relit: "The flame takes. The dark steps back, though never very far.",
     dark: "The torch is dead, and something has noticed. Light it again. Quickly.",
 };
@@ -63,7 +63,7 @@ export const NARRATION: Record<string, string> = {
 export function exitPages(nav: { terminal: () => void; classic: () => void; stay: () => void }): Page[] {
     return [
         {
-            text: "Cold air and a pale light come through the hole. You could squeeze through it.",
+            text: "Cold air comes down the tunnel, and with it a pale light. It must lead somewhere.",
             choices: [
                 { label: "Crawl back to the shell", run: nav.terminal },
                 { label: "Climb to the surface", run: nav.classic },

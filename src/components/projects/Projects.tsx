@@ -570,7 +570,7 @@ export const NavyProject: ProjectType = {
                         </p>
                         <p className="text-lg text-gray-600">
                             The two processes communicate only through UNIX signals: player 2 connects using player 1's PID, then
-                            every shot and every answer is sent bit by bit as <strong>SIGUSR1</strong> / <strong>SIGUSR2</strong>
+                            every shot and every answer is sent bit by bit as <strong>SIGUSR1</strong> / <strong>SIGUSR2</strong>{" "}
                             signals (16 per shot), handled with <code>sigaction</code>. Invalid coordinates are rejected.
                         </p>
                     </div>,
