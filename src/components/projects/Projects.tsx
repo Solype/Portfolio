@@ -630,7 +630,7 @@ export const SolypengineProject: ProjectType = {
                         </p>
                         <p className="text-lg text-gray-600">
                             The core is a <strong>parallel ECS</strong>: a scheduler groups systems into parallel batches from the
-                            components they declare, on a fixed 60 Hz tick. Renderers and games are <strong>shared libraries</strong>
+                            components they declare, on a fixed 60 Hz tick. Renderers and games are <strong>shared libraries</strong>{" "}
                             loaded at runtime, so the engine can also run headless.
                         </p>
                         <p className="text-lg text-gray-600">

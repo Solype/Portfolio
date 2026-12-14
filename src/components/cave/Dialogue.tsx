@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import { cinzel } from "./props";
 import { Page } from "./story";
 
-const cinzel = "font-['Cinzel',serif]";
 const instant = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Visual-novel text box: the text types itself out; click, Space or Enter goes on, Escape steps back. */
@@ -45,14 +45,14 @@ export default function Dialogue({ pages, onLeave }: { pages: Page[]; onLeave: (
             )}
             <div
                 onClick={advance}
-                className="pointer-events-auto relative w-full max-w-4xl min-h-[170px] bg-gradient-to-b from-black/85 to-stone-950/95 border border-amber-700/70 px-6 md:px-10 pt-8 pb-6 cursor-pointer shadow-[0_0_50px_rgba(0,0,0,0.8)] animate-in fade-in slide-in-from-bottom-4 duration-300"
+                className="pointer-events-auto relative w-full max-w-4xl min-h-[170px] cave-frame px-6 md:px-10 pt-8 pb-6 cursor-pointer animate-in fade-in slide-in-from-bottom-4 duration-300"
             >
                 {page.speaker && (
                     <span className={`${cinzel} absolute -top-4 left-6 px-4 py-1 bg-amber-950 border border-amber-600 text-amber-200 text-sm tracking-wider`}>
                         {page.speaker}
                     </span>
                 )}
-                <span className="absolute top-2 right-4 text-xs text-stone-500">{index + 1}/{pages.length} · Esc to step back</span>
+                {pages.length > 1 && <span className="absolute top-2 right-4 text-xs text-stone-500">{index + 1}/{pages.length}</span>}
                 {page.heading && <h3 className={`${cinzel} text-xl md:text-2xl text-amber-100 mb-2`}>{page.heading}</h3>}
                 <p className="whitespace-pre-line text-lg md:text-xl leading-relaxed text-stone-200 min-h-[3em]">{page.text.slice(0, shown)}</p>
                 {done && page.choices && (
@@ -64,9 +64,9 @@ export default function Dialogue({ pages, onLeave }: { pages: Page[]; onLeave: (
                                     e.stopPropagation();
                                     c.run();
                                 }}
-                                className="text-left px-3 py-2 border border-amber-800/60 text-amber-100 hover:bg-amber-900/40 hover:border-amber-400 transition"
+                                className="min-h-12 text-left px-3 py-2 border border-[#6b5432] text-[17px] text-[#e6d9bf] hover:bg-[#4d0f0b] hover:border-[#e0b25c] transition"
                             >
-                                ➤ {c.label}
+                                {c.label}
                             </button>
                         ))}
                     </div>
