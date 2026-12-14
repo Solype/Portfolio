@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Dialogue from "./Dialogue";
 import { Leaves, Narrator, Places, StepBack, Torchlight } from "./Hud";
 import { UnrolledCv } from "./Resume";
+import { isSecret, Riddles, RING_WON, secretLine } from "./secrets";
 import Sheet, { Words } from "./Sheet";
 import { exitPages, NARRATION, PROJECTS } from "./story";
 import { inkFrame } from "./texture";
@@ -65,8 +66,14 @@ export default function Cave({ onClassic, onTerminal }: { onClassic: () => void;
         else goTo(null);
     };
 
+    const touches = useRef<Record<string, number>>({});
     const pick = (id: string) => {
         if (id === "away") back();
+        else if (isSecret(id)) {
+            const n = touches.current[id] ?? 0;
+            touches.current[id] = n + 1;
+            setAside(secretLine(id, n));
+        }
         else if (id.startsWith("book:")) setProject(Number(id.slice(5)));
         else if (id.startsWith("link:")) window.open(id.slice(5), "_blank", "noopener");
         else if (id.startsWith("skill:")) setSkill(id.slice(6) || null);
@@ -106,8 +113,9 @@ export default function Cave({ onClassic, onTerminal }: { onClassic: () => void;
     const sheet = phone ? w * 0.56 : Math.min(w * 0.5, 760);
     const low = phone && side;
     // The raven only carries a name: where to write is said beside it. All the other objects speak for themselves.
-    const paged = focus !== null && focus !== "hole" && (focus === "raven" || state === "flat");
-    const held = focus !== null && focus !== "hole" && !paged;
+    const talking = focus === "hole" || focus === "ring";
+    const paged = focus !== null && !talking && (focus === "raven" || state === "flat");
+    const held = focus !== null && !talking && !paged;
     const footer = focus === "parchment" || focus === "triptych" || low ? (leaf && !low ? 58 : 12) : 96;
     const hands: Rect = held
         ? { x: w / 2, y: (TORCH_HEIGHT + h - footer) / 2, w, h: h - TORCH_HEIGHT - footer }
@@ -123,7 +131,7 @@ export default function Cave({ onClassic, onTerminal }: { onClassic: () => void;
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (reading || !focus || focus === "hole") return;
+            if (reading || !focus || talking) return;
             if (e.key === "Escape") back();
             const page = h * 0.7;
             const move = { ArrowDown: 70, ArrowUp: -70, PageDown: page, PageUp: -page, " ": page, End: 1e6, Home: -1e6 }[e.key];
@@ -185,6 +193,15 @@ export default function Cave({ onClassic, onTerminal }: { onClassic: () => void;
                 </>
             )}
             {reading && <UnrolledCv onClose={closeCv} />}
+            {focus === "ring" && (
+                <Riddles
+                    onLeave={() => goTo(null)}
+                    onWin={() => {
+                        goTo(null);
+                        setAside(RING_WON);
+                    }}
+                />
+            )}
             {focus === "hole" && <Dialogue pages={exitPages({ terminal: onTerminal, classic: onClassic, stay: () => goTo(null) })} onLeave={() => goTo(null)} />}
         </div>
     );

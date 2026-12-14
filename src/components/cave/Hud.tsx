@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
+import Resolve from "./Resolve";
 import { cinzel, gothic } from "./style";
 import { INK } from "./texture";
 
@@ -38,6 +39,8 @@ function Flame() {
  */
 export function Torchlight({ x, steps, reading, onLight, onRelight, onDark }: { x: number; steps: number; reading: boolean; onLight: (level: number) => void; onRelight: () => void; onDark: () => void }) {
     const [light, setLight] = useState(100);
+    const [trial, setTrial] = useState(false); // the visitor touched the eyes
+    const [trials, setTrials] = useState(0);
     useEffect(() => {
         const t = setInterval(() => !document.hidden && setLight((l) => Math.max(0, l - 1)), BURN_MS);
         return () => clearInterval(t);
@@ -53,6 +56,7 @@ export function Torchlight({ x, steps, reading, onLight, onRelight, onDark }: { 
     }, [out]);
 
     const gloom = 1 - light / 100;
+    const watched = !reading && light < 25;
     const mood = MOODS.find(([min]) => light >= min)![1];
     return (
         <>
@@ -60,11 +64,13 @@ export function Torchlight({ x, steps, reading, onLight, onRelight, onDark }: { 
                 className="pointer-events-none absolute inset-0 transition-opacity duration-[2000ms] bg-[radial-gradient(ellipse_65%_60%_at_50%_55%,transparent_15%,rgba(10,2,2,0.75)_60%,#060403_100%)]"
                 style={{ opacity: reading ? gloom * 0.2 : gloom * 0.8 }}
             />
-            <div className="pointer-events-none absolute inset-0 transition-opacity duration-[2000ms]" style={{ opacity: !reading && light < 25 ? 1 : 0 }} aria-hidden>
+            <div className="pointer-events-none absolute inset-0 transition-opacity duration-[2000ms]" style={{ opacity: watched ? 1 : 0 }} aria-hidden>
                 {EYES.map(([x, y, w], i) => (
-                    <svg key={x} viewBox="0 0 60 20" className="absolute animate-[eyes_7s_linear_infinite]" style={{ left: `${x}%`, top: `${y}%`, width: w, animationDelay: `${-i * 1.7}s` }}>
-                        <path d="M2 4 L24 11 L8 16 Z M58 4 L36 11 L52 16 Z" fill="#e2361b" />
-                    </svg>
+                    <button key={x} tabIndex={-1} onClick={() => setTrial(true)} className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center w-14 h-11 ${watched ? "pointer-events-auto" : ""}`} style={{ left: `${x}%`, top: `${y}%` }}>
+                        <svg viewBox="0 0 60 20" className="animate-[eyes_7s_linear_infinite]" style={{ width: w, animationDelay: `${-i * 1.7}s` }}>
+                            <path d="M2 4 L24 11 L8 16 Z M58 4 L36 11 L52 16 Z" fill="#e2361b" />
+                        </svg>
+                    </button>
                 ))}
             </div>
             <button
@@ -91,6 +97,16 @@ export function Torchlight({ x, steps, reading, onLight, onRelight, onDark }: { 
                 <Gauge light={light} side="right" />
                 <span className={`${cinzel} absolute top-[76px] inset-x-0 text-center text-[10px] uppercase tracking-[0.2em] text-[#c9a35a] [text-shadow:0_0_4px_#000,0_0_4px_#000] transition-opacity ${reading ? "opacity-0" : ""}`}>{mood}</span>
             </button>
+            {trial && (
+                <Resolve
+                    turn={trials}
+                    onEnd={(virtue) => {
+                        setTrial(false);
+                        setTrials((n) => n + 1);
+                        if (virtue) setLight(100);
+                    }}
+                />
+            )}
         </>
     );
 }

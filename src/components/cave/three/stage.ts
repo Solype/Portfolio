@@ -8,6 +8,7 @@ import { clock, dispose, lights, setCanvasSize } from "./ink";
 import { AIR, floorHeight, makeGrotto, SHAFT } from "./grotto";
 import { makeBoulders, makeFern, makeRoots, makeStalactite, makeTotem, makeWeb } from "./nature";
 import { makeRaven } from "./raven";
+import { makePylon, makeRing, makeShroom } from "./secrets";
 import { makeAltar, makeTriptych } from "./triptych";
 
 /*
@@ -162,6 +163,12 @@ export function createStage(canvas: HTMLCanvasElement, on: { pick(id: string): v
     };
     for (const [id, a] of Object.entries(actors)) a.object.userData.id = id;
     actors.ball.view.w = 4.6; // round: it needs no room to turn
+    // Left there by visitors from other worlds.
+    const secrets = { ring: makeRing(), pylon: makePylon(), shroom: makeShroom() };
+    put(secrets.ring.object, 8.2, 0, 9, 0.3);
+    put(secrets.pylon.object, 10.2, 1.5, -24, 0.4, 0.9);
+    put(secrets.shroom.object, -23, floorHeight(-23, 8.5), 8.5, 0.2, 0.85);
+    for (const [id, s] of Object.entries(secrets)) s.object.userData.id = id;
     const ballLight = new THREE.PointLight(0x9a5cff, 14, 12, 1.2);
     ballLight.position.set(DESK.x + 7, 11, 9);
     scene.add(ballLight);
@@ -328,7 +335,10 @@ export function createStage(canvas: HTMLCanvasElement, on: { pick(id: string): v
             panel = Number(hit.slice(6));
             tall.goal = 0;
             tell();
-        } else if (hit && !hit.startsWith("self:")) on.pick(hit);
+        } else if (hit && !hit.startsWith("self:")) {
+            secrets[hit as keyof typeof secrets]?.touch();
+            on.pick(hit);
+        }
         else if (!hit && focused) on.pick("away");
     };
     const onLeave = () => {
@@ -484,6 +494,7 @@ export function createStage(canvas: HTMLCanvasElement, on: { pick(id: string): v
         ball.update(t, camera);
         triptych.update(t);
         raven.update(t);
+        for (const s of Object.values(secrets)) s.update(t);
         bookcase.update(t);
         if (hover.dirty) {
             hover.dirty = false;
